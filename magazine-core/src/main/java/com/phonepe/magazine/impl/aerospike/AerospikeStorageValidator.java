@@ -47,6 +47,17 @@ final class AerospikeStorageValidator {
             throw MagazineExceptions.invalidConfiguration(
                     "Active shard refresh seconds must be at least 1.");
         }
+        final AerospikeRetryConfig retry = storageConfig.getRetry();
+        if (Objects.isNull(retry) || retry.getMaxAttempts() < 1) {
+            throw MagazineExceptions.invalidConfiguration("Retry max attempts must be at least 1.");
+        }
+        if (Objects.isNull(retry.getRetryableResultCodes())) {
+            throw MagazineExceptions.invalidConfiguration("Retryable result codes are required.");
+        }
+        if (retry.getBaseDelayMs() < 0 || retry.getMaxDelayMs() < retry.getBaseDelayMs()) {
+            throw MagazineExceptions.invalidConfiguration(
+                    "Retry delays must satisfy 0 <= base delay <= max delay.");
+        }
         validateFireHistory(storageConfig);
         return storageConfig;
     }

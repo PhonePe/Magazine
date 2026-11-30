@@ -98,6 +98,8 @@ public class AerospikeStorageConfig {
      */
     @Builder.Default
     private int fireHistoryEntries = AerospikeConstants.DEFAULT_FIRE_HISTORY_ENTRIES;
+    @Builder.Default
+    private AerospikeRetryConfig retry = new AerospikeRetryConfig();
 
     public long fireHistoryWindowMillis() {
         return fireHistoryWindowSeconds * 1_000L;

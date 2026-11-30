@@ -63,8 +63,10 @@ Not user-configurable. Defined in `com.phonepe.magazine.impl.aerospike.common.Ae
 
 | Constant | Value | Purpose |
 |---|---|---|
-| `MAX_RETRIES` | `5` | Attempts per storage call for retryable failures. |
-| `AEROSPIKE_RETRY_DELAY_MS` | `10` | Fixed delay between those attempts. |
+| `MAX_RETRIES` | `3` | Default for `retry.maxAttempts`: attempts per storage call. Only transient failures (timeout, `KEY_BUSY`, overload, partition unavailable, node not reachable) are retried. |
+| `RETRY_BASE_DELAY_MS` | `20` | Default for `retry.baseDelayMs`. Backoff doubles per retry, with full jitter. |
+| `RETRY_MAX_DELAY_MS` | `200` | Default for `retry.maxDelayMs`: backoff cap. |
+| `RETRYABLE_RESULT_CODES` | `9, 14, 18, 11, -8, -7` | Default for `retry.retryableResultCodes`. |
 | `MAX_FIRE_HOLE_SKIPS` | `512` | Default for `maxFireHoleSkips`. |
 | `DEFAULT_SHARDS` | `8` | Default for `shards`. |
 | `DEFAULT_REFRESH` | `5` | Default for `activeShardRefreshSeconds`. |

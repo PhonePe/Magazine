@@ -16,6 +16,7 @@
 
 package com.phonepe.magazine.impl.aerospike.common;
 
+import com.aerospike.client.ResultCode;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -84,8 +85,13 @@ public final class AerospikeConstants {
     public static final Set<Class<?>> DEDUPABLE_CLASSES = Set.of(String.class, Long.class, Integer.class);
 
     // --- retry / backoff --------------------------------------------------------------------
-    public static final int MAX_RETRIES = 5;
-    public static final long AEROSPIKE_RETRY_DELAY_MS = 10;
+    public static final int MAX_RETRIES = 3;
+    public static final long RETRY_BASE_DELAY_MS = 20;
+    public static final long RETRY_MAX_DELAY_MS = 200;
+    /** Failures that can clear by themselves: timeout, hot key, overload, migration, node unreachable. */
+    public static final Set<Integer> RETRYABLE_RESULT_CODES = Set.of(ResultCode.TIMEOUT, ResultCode.KEY_BUSY,
+            ResultCode.DEVICE_OVERLOAD, ResultCode.PARTITION_UNAVAILABLE, ResultCode.SERVER_NOT_AVAILABLE,
+            ResultCode.NO_MORE_CONNECTIONS);
     /**
      * Bounds consecutive pointer holes skipped by fire(); each skip IS forward progress.
      * <p>

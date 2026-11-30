@@ -102,7 +102,9 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         this.metaSetName = AerospikeNaming.resolveSetName(storageConfig.getMetaSetName(), farmId, scope);
         this.metrics = resolveMetrics(storageConfig.isMetricsEnabled(), meterRegistry);
 
-        final AerospikeRetryer retryerFactory = new AerospikeRetryer();
+        final AerospikeRetryer retryerFactory = new AerospikeRetryer(storageConfig.getRetry().getMaxAttempts(),
+                storageConfig.getRetry().getBaseDelayMs(), storageConfig.getRetry().getMaxDelayMs(),
+                storageConfig.getRetry().getRetryableResultCodes());
         this.initializer = new AerospikeMagazineInitializer(aerospikeClient, retryerFactory,
                 namespace, metaSetName, storageConfig.getShards(), storageConfig.isAllowShardIncrease());
         this.metadataStore = new MagazineMetadataStore(aerospikeClient, retryerFactory, metrics,
@@ -115,7 +117,7 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
                 storageConfig.getActiveShardRefreshSeconds());
 
         this.deDupeGuard = enableDeDupe
-                ? DeDupeGuard.aerospike(aerospikeClient, metrics, namespace,
+                ? DeDupeGuard.aerospike(aerospikeClient, retryerFactory, metrics, namespace,
                         farmId, clientId, scope, getRecordTtl())
                 : DeDupeGuard.disabled();
     }

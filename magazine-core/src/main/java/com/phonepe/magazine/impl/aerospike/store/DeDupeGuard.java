@@ -20,6 +20,7 @@ import com.aerospike.client.AerospikeException;
 import com.aerospike.client.Bin;
 import com.aerospike.client.IAerospikeClient;
 import com.aerospike.client.Key;
+import com.aerospike.client.Record;
 import com.aerospike.client.ResultCode;
 import com.aerospike.client.policy.RecordExistsAction;
 import com.aerospike.client.policy.WritePolicy;
@@ -27,8 +28,10 @@ import com.phonepe.magazine.entity.MagazineScope;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeNaming;
 import com.phonepe.magazine.impl.aerospike.common.AerospikePolicies;
+import com.phonepe.magazine.impl.aerospike.common.AerospikeRetryer;
 import com.phonepe.magazine.metrics.MagazineMetrics;
 import com.phonepe.magazine.metrics.StorageOperation;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,13 +75,14 @@ public interface DeDupeGuard<T> {
     }
 
     static <T> DeDupeGuard<T> aerospike(final IAerospikeClient client,
+            final AerospikeRetryer retryer,
             final MagazineMetrics metrics,
             final String namespace,
             final String farmId,
             final String clientId,
             final MagazineScope scope,
             final int recordTtl) {
-        return new Aerospike<>(client, metrics, namespace,
+        return new Aerospike<>(client, retryer, metrics, namespace,
                 AerospikeNaming.resolveSetName(AerospikeNaming.deDuperSetName(clientId), farmId, scope),
                 recordTtl);
     }
@@ -112,6 +116,7 @@ public interface DeDupeGuard<T> {
     final class Aerospike<T> implements DeDupeGuard<T> {
 
         private final IAerospikeClient client;
+        private final AerospikeRetryer retryer;
         private final MagazineMetrics metrics;
         private final String namespace;
         private final String deDuperSetName;
@@ -119,11 +124,13 @@ public interface DeDupeGuard<T> {
         private final WritePolicy withdrawPolicy;
 
         private Aerospike(final IAerospikeClient client,
+                final AerospikeRetryer retryer,
                 final MagazineMetrics metrics,
                 final String namespace,
                 final String deDuperSetName,
                 final int recordTtl) {
             this.client = client;
+            this.retryer = retryer;
             this.metrics = metrics;
             this.namespace = namespace;
             this.deDuperSetName = deDuperSetName;
@@ -139,21 +146,34 @@ public interface DeDupeGuard<T> {
         public Handle claim(final String magazineIdentifier, final T data) {
             final Key key = new Key(namespace, deDuperSetName, magazineIdentifier + data);
 
-            metrics.aerospikeCall(magazineIdentifier, StorageOperation.CLAIM_DEDUPE_MARKER);
-            try {
-                // A record needs at least one bin to exist at all, and the claim instant is the
-                // one fact worth carrying: it dates the start of the suppression window.
-                client.put(claimPolicy, key,
-                        new Bin(AerospikeConstants.MODIFIED_AT, System.currentTimeMillis()));
-            } catch (AerospikeException e) {
-                if (e.getResultCode() == ResultCode.KEY_EXISTS_ERROR) {
-                    metrics.dedupeOutcome(magazineIdentifier, MagazineMetrics.DedupeOutcome.DUPLICATE);
-                    return NoOpDuplicateHandle.INSTANCE;
+            // Every attempt writes the same instant, so a KEY_EXISTS carrying it is our own earlier
+            // attempt that timed out after landing. Trade-off: two claims of the same payload in
+            // the same millisecond both win and load it twice. Rare, and fails open (no loss);
+            // accepted to avoid an extra bin per marker.
+            final long claimedAt = System.currentTimeMillis();
+            final boolean claimed = retryer.call(() -> {
+                metrics.aerospikeCall(magazineIdentifier, StorageOperation.CLAIM_DEDUPE_MARKER);
+                try {
+                    client.put(claimPolicy, key, new Bin(AerospikeConstants.MODIFIED_AT, claimedAt));
+                    return true;
+                } catch (AerospikeException e) {
+                    if (e.getResultCode() != ResultCode.KEY_EXISTS_ERROR) {
+                        throw e;
+                    }
+                    return isOwnClaim(key, claimedAt);
                 }
-                throw e;
+            });
+            if (!claimed) {
+                metrics.dedupeOutcome(magazineIdentifier, MagazineMetrics.DedupeOutcome.DUPLICATE);
+                return NoOpDuplicateHandle.INSTANCE;
             }
             metrics.dedupeOutcome(magazineIdentifier, MagazineMetrics.DedupeOutcome.CLAIMED);
             return new ClaimedHandle(magazineIdentifier, key);
+        }
+
+        private boolean isOwnClaim(final Key key, final long claimedAt) {
+            final Record existing = client.get(client.getReadPolicyDefault(), key, AerospikeConstants.MODIFIED_AT);
+            return Objects.nonNull(existing) && existing.getLong(AerospikeConstants.MODIFIED_AT) == claimedAt;
         }
 
         @NoArgsConstructor(access = AccessLevel.PRIVATE)
