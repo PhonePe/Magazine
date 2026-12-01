@@ -16,6 +16,7 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import com.aerospike.client.Bin;
 import com.aerospike.client.Key;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.MagazineData;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
@@ -212,5 +214,53 @@ class MagazineFireTest extends AerospikeMagazineTestBase {
         } finally {
             Thread.interrupted();
         }
+    }
+
+    private Magazine<String> unshardedMagazine(final String id, final String dataSet, final long inFlightWriteWaitMs) {
+        AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", dataSet, id + "_META",
+                30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
+        config.setInFlightWriteWaitMs(inFlightWriteWaitMs);
+        return Magazine.<String>builder()
+                .magazineIdentifier(id)
+                .baseMagazineStorage(buildStorage(config, String.class, false,
+                        "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL, aerospikeClient))
+                .build();
+    }
+
+    @Test
+    void fireWaitsForAWriteStillInFlight() throws Exception {
+        // The slot is claimed while its data is not yet written; the write lands later and must
+        // still be delivered rather than skipped as a hole.
+        Magazine<String> magazine = unshardedMagazine("IN_FLIGHT_MAGAZINE", "IN_FLIGHT_DATA", 5_000);
+        assertTrue(magazine.load("FIRST"));
+        assertTrue(magazine.load("LATE"));
+        Key lateKey = new Key("NAMESPACE", "FARM_ID_IN_FLIGHT_DATA", "IN_FLIGHT_MAGAZINE_2");
+        assertTrue(aerospikeClient.delete(aerospikeClient.getWritePolicyDefault(), lateKey));
+        assertEquals("FIRST", magazine.fire().getData());
+
+        CompletableFuture<Void> lateWrite = CompletableFuture.runAsync(() -> {
+            try {
+                TimeUnit.MILLISECONDS.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            aerospikeClient.put(aerospikeClient.getWritePolicyDefault(), lateKey, new Bin("data", "LATE"));
+        });
+        assertEquals("LATE", magazine.fire().getData());
+        lateWrite.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void fireSkipsAHoleMarkerWithoutWaiting() {
+        Magazine<String> magazine = unshardedMagazine("HOLE_MARKER_MAGAZINE", "HOLE_MARKER_DATA", 10_000);
+        assertTrue(magazine.load("FAILED"));
+        assertTrue(magazine.load("NEXT"));
+        Key failedKey = new Key("NAMESPACE", "FARM_ID_HOLE_MARKER_DATA", "HOLE_MARKER_MAGAZINE_1");
+        aerospikeClient.delete(aerospikeClient.getWritePolicyDefault(), failedKey);
+        aerospikeClient.put(aerospikeClient.getWritePolicyDefault(), failedKey, new Bin("hole", 1));
+
+        long startedAt = System.nanoTime();
+        assertEquals("NEXT", magazine.fire().getData());
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) < 2_000);
     }
 }

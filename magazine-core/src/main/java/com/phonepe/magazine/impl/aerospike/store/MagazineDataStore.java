@@ -26,6 +26,7 @@ import com.aerospike.client.Record;
 import com.aerospike.client.ResultCode;
 import com.aerospike.client.policy.BatchDeletePolicy;
 import com.aerospike.client.policy.BatchPolicy;
+import com.aerospike.client.policy.RecordExistsAction;
 import com.aerospike.client.policy.WritePolicy;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Reads and writes the payload records themselves, keyed by {@code <magazine>[_SHARD_<n>]_<pointer>}.
@@ -52,6 +54,7 @@ import java.util.Set;
  * back, so it was pure width on the hottest write path. Data keys embed the pointer, so unlike
  * metadata keys they cannot be precomputed.
  */
+@Slf4j
 public final class MagazineDataStore<T> {
 
     private final IAerospikeClient client;
@@ -61,6 +64,7 @@ public final class MagazineDataStore<T> {
     private final String dataSetName;
     private final Class<T> clazz;
     private final WritePolicy writePolicy;
+    private final WritePolicy holePolicy;
     private final WritePolicy deletePolicy;
     private final BatchPolicy batchPolicy;
     private final BatchDeletePolicy batchDeletePolicy;
@@ -82,6 +86,9 @@ public final class MagazineDataStore<T> {
         this.writePolicy = AerospikePolicies.writePolicy(client);
         this.writePolicy.expiration = recordTtl;
         this.writePolicy.sendKey = true;
+        this.holePolicy = AerospikePolicies.writePolicy(client);
+        this.holePolicy.expiration = recordTtl;
+        this.holePolicy.recordExistsAction = RecordExistsAction.CREATE_ONLY;
         this.deletePolicy = AerospikePolicies.writePolicy(client);
         this.batchPolicy = AerospikePolicies.batchPolicy(client);
         this.batchDeletePolicy = AerospikePolicies.batchDeletePolicy(client);
@@ -99,7 +106,29 @@ public final class MagazineDataStore<T> {
         });
     }
 
-    /** @return the record at that pointer, or null when the slot is a hole. */
+    /**
+     * Best effort: marks a slot whose data write failed, so fire() skips it without waiting.
+     * Create-only, so a data write that did land wins over the marker.
+     */
+    public void markHole(final MagazineContext context, final Integer shard, final long pointer) {
+        final Key key = dataKey(context, shard, pointer);
+        try {
+            retryerFactory.call(() -> {
+                metrics.aerospikeCall(context.getMagazineIdentifier(), StorageOperation.WRITE_HOLE_MARKER);
+                client.put(holePolicy, key, new Bin(AerospikeConstants.HOLE, 1));
+                return true;
+            });
+        } catch (Exception e) {
+            log.warn("Could not mark hole {} in magazine {}", pointer, context.getMagazineIdentifier(), e);
+        }
+    }
+
+    /** A hole marker reads back as a record without the data bin. */
+    public static boolean isHoleMarker(final Record dataRecord) {
+        return Objects.nonNull(dataRecord) && Objects.isNull(dataRecord.getValue(AerospikeConstants.DATA));
+    }
+
+    /** @return the record at that pointer, or null when nothing has been written there. */
     public Record read(final MagazineContext context, final Integer shard, final long pointer) {
         final Key key = dataKey(context, shard, pointer);
         return retryerFactory.call(() -> {
@@ -173,7 +202,7 @@ public final class MagazineDataStore<T> {
                         String.format(ErrorMessage.ERROR_PEEKING_DATA, context.getMagazineIdentifier()), null);
             }
             final Record dataRecord = batchRead.record;
-            if (Objects.nonNull(dataRecord)) {
+            if (Objects.nonNull(dataRecord) && !isHoleMarker(dataRecord)) {
                 final PeekRequest request = requests.get(i);
                 peeked.add(new MagazineData<>(
                         clazz.cast(dataRecord.getValue(AerospikeConstants.DATA)),

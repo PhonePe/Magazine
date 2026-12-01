@@ -49,6 +49,7 @@ public enum StorageOperation {
     REFRESH_ACTIVE_SHARDS("refresh_active_shards"),
     READ_DATA("read_data"),
     WRITE_DATA("write_data"),
+    WRITE_HOLE_MARKER("write_hole_marker"),
     DELETE_DATA("delete_data"),
     BATCH_READ_DATA("batch_read_data"),
     BATCH_DELETE_DATA("batch_delete_data"),

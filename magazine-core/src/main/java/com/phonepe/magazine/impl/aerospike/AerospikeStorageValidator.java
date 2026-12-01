@@ -43,6 +43,10 @@ final class AerospikeStorageValidator {
         if (storageConfig.getMaxFireHoleSkips() < 1) {
             throw MagazineExceptions.invalidConfiguration("Max fire hole skips must be at least 1.");
         }
+        if (storageConfig.getInFlightWriteWaitMs() < AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS) {
+            throw MagazineExceptions.invalidConfiguration(String.format(
+                    "In-flight write wait must be at least %d ms.", AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS));
+        }
         if (storageConfig.getActiveShardRefreshSeconds() < 1) {
             throw MagazineExceptions.invalidConfiguration(
                     "Active shard refresh seconds must be at least 1.");

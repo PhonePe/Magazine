@@ -34,6 +34,7 @@ public final class AerospikeConstants {
 
     // --- bins -------------------------------------------------------------------------------
     public static final String DATA = "data";
+    public static final String HOLE = "hole";
     public static final String MODIFIED_AT = "modified_at";
     public static final String LOAD_COUNTER = "LOAD_COUNTER";
     public static final String FIRE_COUNTER = "FIRE_COUNTER";
@@ -100,6 +101,9 @@ public final class AerospikeConstants {
      * a claim can never be lost to a competing consumer.
      */
     public static final int MAX_FIRE_HOLE_SKIPS = 512;
+    public static final long IN_FLIGHT_WRITE_WAIT_MS = 1_000;
+    public static final long MIN_IN_FLIGHT_WRITE_WAIT_MS = 10;
+    public static final long IN_FLIGHT_WRITE_MAX_POLL_MS = 100;
 
     // --- active shard cache -----------------------------------------------------------------
     /**

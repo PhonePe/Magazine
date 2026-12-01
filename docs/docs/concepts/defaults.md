@@ -13,6 +13,7 @@
 | `allowShardIncrease` | `false` | Must be set to widen an existing magazine. |
 | `activeShardRefreshSeconds` | `5` | Primary lever on steady-state read load. |
 | `maxFireHoleSkips` | `512` | Bounds `fire()`; exhausting it raises `RETRIES_EXHAUSTED`. |
+| `inFlightWriteWaitMs` | `1000` | How long `fire()` waits on a claimed slot with neither data nor a hole marker (its load may still be writing). Set above the longest a load's data write can take. Minimum `10`. |
 | `metricsEnabled` | `true` | Publishes to Micrometer's global registry unless a `meterRegistry` is set on the builder. |
 | `fireHistoryEnabled` | `false` | Records delivery-time checkpoints, which `firePointerBefore` reads. Off by default: the checkpoint map rides the pointer record. |
 | `fireHistoryWindowSeconds` | `300` | Seconds per checkpoint, and so the resolution of every `firePointerBefore` answer. Background writes are spread over the first half of each window; not configurable. |
