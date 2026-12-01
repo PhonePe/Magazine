@@ -212,7 +212,8 @@ class MagazineFireTest extends AerospikeMagazineTestBase {
             assertMagazineError(ErrorCode.RETRIES_EXHAUSTED, magazine::fire);
             assertTrue(Thread.currentThread().isInterrupted());
         } finally {
-            Thread.interrupted();
+            // Clears the flag so it does not leak into later tests.
+            assertTrue(Thread.interrupted());
         }
     }
 
