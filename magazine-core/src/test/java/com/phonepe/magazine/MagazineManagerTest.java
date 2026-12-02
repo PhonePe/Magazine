@@ -21,6 +21,7 @@ import com.phonepe.magazine.entity.FireCheckpoint;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.entity.StorageType;
 import com.phonepe.magazine.exception.ErrorCode;
@@ -219,7 +220,7 @@ class MagazineManagerTest {
         @Override
         public MagazineContext initialize(final String magazineIdentifier) {
             initializations.incrementAndGet();
-            return new MagazineContext(magazineIdentifier, 2, 1);
+            return new MagazineContext(magazineIdentifier, 2, 1, new MagazineSettings());
         }
 
         @Override

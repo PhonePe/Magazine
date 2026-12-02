@@ -13,6 +13,7 @@
 | `allowShardIncrease` | `false` | Must be set to widen an existing magazine. |
 | `activeShardRefreshSeconds` | `5` | Primary lever on steady-state read load. |
 | `maxFireHoleSkips` | `512` | Bounds `fire()`; exhausting it raises `RETRIES_EXHAUSTED`. |
+| `settings.metadataMode` | `POINTERS_AND_COUNTERS` | `POINTERS_ONLY` skips counters. Creation-time only, persisted with the magazine (map bin `SETTINGS` on its shard configuration). In `POINTERS_ONLY`, load/fire counters are neither written nor stored; `getMetaData` reports counters equal to the pointers. An existing magazine keeps its mode. |
 | `inFlightWriteWaitMs` | `1000` | How long `fire()` waits on a claimed slot with neither data nor a hole marker (its load may still be writing). Set above the longest a load's data write can take. Minimum `10`. |
 | `metricsEnabled` | `true` | Publishes to Micrometer's global registry unless a `meterRegistry` is set on the builder. |
 | `fireHistoryEnabled` | `false` | Records delivery-time checkpoints, which `firePointerBefore` reads. Off by default: the checkpoint map rides the pointer record. |

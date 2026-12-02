@@ -23,6 +23,7 @@ import com.phonepe.magazine.core.BaseMagazineStorage;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.exception.ErrorCode;
 import com.phonepe.magazine.exception.MagazineException;
@@ -64,7 +65,7 @@ abstract class AerospikeMagazineTestBase {
     protected String dataKey(final MagazineData<String> data) {
         return AerospikeNaming.name(
                 new MagazineContext(data.getMagazineIdentifier(),
-                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, DEFAULT_TEST_SHARDS),
+                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, DEFAULT_TEST_SHARDS, new MagazineSettings()),
                 data.getShard(), String.valueOf(data.getFirePointer()));
     }
 

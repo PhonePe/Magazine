@@ -16,6 +16,7 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -105,6 +106,8 @@ public class AerospikeStorageConfig {
      */
     @Builder.Default
     private int fireHistoryEntries = AerospikeConstants.DEFAULT_FIRE_HISTORY_ENTRIES;
+    @Builder.Default
+    private MagazineSettings settings = new MagazineSettings();
     @Builder.Default
     private AerospikeRetryConfig retry = new AerospikeRetryConfig();
 

@@ -51,6 +51,9 @@ final class AerospikeStorageValidator {
             throw MagazineExceptions.invalidConfiguration(
                     "Active shard refresh seconds must be at least 1.");
         }
+        if (Objects.isNull(storageConfig.getSettings())) {
+            throw MagazineExceptions.invalidConfiguration("Magazine settings are required.");
+        }
         final AerospikeRetryConfig retry = storageConfig.getRetry();
         if (Objects.isNull(retry) || retry.getMaxAttempts() < 1) {
             throw MagazineExceptions.invalidConfiguration("Retry max attempts must be at least 1.");

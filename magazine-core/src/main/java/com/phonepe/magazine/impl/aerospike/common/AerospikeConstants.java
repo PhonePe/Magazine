@@ -43,6 +43,8 @@ public final class AerospikeConstants {
     public static final String METADATA_SCHEMA_VERSION = "META_VERSION";
     public static final String CREATED_AT = "CREATED_AT";
     public static final String SHARDS_BIN = "SHARDS";
+    public static final String SETTINGS_BIN = "SETTINGS";
+    public static final String METADATA_MODE_SETTING = "mm";
     /**
      * Delivery-time checkpoints: key-ordered map of {@code -label -> fire pointer}, label being the
      * observation window's end. Negated keys sort newest-first, so eviction is one index range.

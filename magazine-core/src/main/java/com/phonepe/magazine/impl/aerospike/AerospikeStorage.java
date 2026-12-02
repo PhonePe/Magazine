@@ -109,7 +109,8 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
                 storageConfig.getRetry().getBaseDelayMs(), storageConfig.getRetry().getMaxDelayMs(),
                 storageConfig.getRetry().getRetryableResultCodes());
         this.initializer = new AerospikeMagazineInitializer(aerospikeClient, retryerFactory,
-                namespace, metaSetName, storageConfig.getShards(), storageConfig.isAllowShardIncrease());
+                namespace, metaSetName, storageConfig.getShards(), storageConfig.isAllowShardIncrease(),
+                storageConfig.getSettings());
         this.metadataStore = new MagazineMetadataStore(aerospikeClient, retryerFactory, metrics,
                 namespace, metaSetName, getMetaDataTtl(),
                 new FireHistoryStore.FireHistoryConfig(storageConfig.isFireHistoryEnabled(),
@@ -173,7 +174,7 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
             final Integer shard = selectShard(context);
             final long loadPointer = metadataStore.incrementAndGetLoadPointer(context, shard);
             final boolean loaded = writeOrMarkHole(context, shard, loadPointer, data);
-            if (loaded) {
+            if (loaded && context.usesCounters()) {
                 metadataStore.decrementFireCounter(context, shard);
             }
             return loaded;
@@ -310,7 +311,9 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
             }
             return null;
         }
-        metadataStore.incrementFireCounter(context, shard);
+        if (context.usesCounters()) {
+            metadataStore.incrementFireCounter(context, shard);
+        }
         metrics.fireOutcome(magazineIdentifier, MagazineMetrics.FireOutcome.DELIVERED);
         return MagazineData.<T>builder()
                 .firePointer(claimedPointer)
@@ -324,7 +327,7 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         final Integer shard = selectShard(context);
         final long loadPointer = metadataStore.incrementAndGetLoadPointer(context, shard);
         final boolean written = writeOrMarkHole(context, shard, loadPointer, data);
-        if (written) {
+        if (written && context.usesCounters()) {
             metadataStore.incrementLoadCounter(context, shard);
         }
         return written;
