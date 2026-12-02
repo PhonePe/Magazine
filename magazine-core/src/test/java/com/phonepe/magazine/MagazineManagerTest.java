@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -241,6 +242,11 @@ class MagazineManagerTest {
         @Override
         public Map<String, MetaData> getMetaData(final MagazineContext context) {
             return Map.of();
+        }
+
+        @Override
+        public OptionalInt activeFireShardCount(final MagazineContext context) {
+            return OptionalInt.empty();
         }
 
         @Override

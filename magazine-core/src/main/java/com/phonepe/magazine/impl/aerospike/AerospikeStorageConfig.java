@@ -62,6 +62,9 @@ public class AerospikeStorageConfig {
      */
     @Builder.Default
     private int activeShardRefreshSeconds = AerospikeConstants.DEFAULT_REFRESH;
+    /** Each refresh is spread uniformly over refresh ± this percent. 0..100. */
+    @Builder.Default
+    private int activeShardRefreshJitterPercent = AerospikeConstants.DEFAULT_REFRESH_JITTER_PERCENT;
     /**
      * How many consecutive pointer holes fire() skips before giving up. A hole is a slot whose
      * pointer was allocated but whose data write failed. Exhausting it yields

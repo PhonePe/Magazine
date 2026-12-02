@@ -81,7 +81,7 @@ String magId  = fired.getMagazineIdentifier();
     - `NOTHING_TO_FIRE` — the magazine is drained. There is nothing to consume; back off and retry later.
     - `RETRIES_EXHAUSTED` — the library gave up while skipping consecutive pointer holes (slots whose pointer was allocated but whose data write failed), bounded by `maxFireHoleSkips`. This is *not* an empty queue: data may still exist. Alerting on it, rather than silently treating it as "empty", is the correct response.
 
-    The scan is bounded — there is no retry loop over contention, because the claim is a guarded atomic increment and can never be lost. Exhausted shards are suppressed in the process-local active-shard cache, so loads from another instance can take up to `activeShardRefreshSeconds` (default 5) to become visible.
+    The scan is bounded — there is no retry loop over contention, because the claim is a guarded atomic increment and can never be lost. Exhausted shards are suppressed in the process-local active-shard cache, so loads from another instance can take up to `activeShardRefreshSeconds` (default 8 s, jittered ±50%, so 4–12 s).
 
 ## Reloading Data
 

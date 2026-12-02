@@ -113,7 +113,8 @@ public final class AerospikeConstants {
      * every shard of the magazine, so the steady-state discovery cost is
      * {@code magazines x shards / refresh} key reads per second.
      */
-    public static final int DEFAULT_REFRESH = 5;
+    public static final int DEFAULT_REFRESH = 8;
+    public static final int DEFAULT_REFRESH_JITTER_PERCENT = 50;
     public static final int DEFAULT_MAX_ELEMENTS = 1024;
 
     /**

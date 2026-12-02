@@ -47,6 +47,10 @@ final class AerospikeStorageValidator {
             throw MagazineExceptions.invalidConfiguration(String.format(
                     "In-flight write wait must be at least %d ms.", AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS));
         }
+        if (storageConfig.getActiveShardRefreshJitterPercent() < 0
+                || storageConfig.getActiveShardRefreshJitterPercent() > 100) {
+            throw MagazineExceptions.invalidConfiguration("Active shard refresh jitter must be 0 to 100 percent.");
+        }
         if (storageConfig.getActiveShardRefreshSeconds() < 1) {
             throw MagazineExceptions.invalidConfiguration(
                     "Active shard refresh seconds must be at least 1.");

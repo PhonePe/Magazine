@@ -46,6 +46,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -118,7 +119,7 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         this.dataStore = new MagazineDataStore<>(aerospikeClient, retryerFactory, metrics,
                 namespace, dataSetName, getRecordTtl(), clazz);
         this.activeShards = new ActiveShardSelector(this::loadActiveShards,
-                storageConfig.getActiveShardRefreshSeconds());
+                storageConfig.getActiveShardRefreshSeconds(), storageConfig.getActiveShardRefreshJitterPercent());
 
         this.deDupeGuard = enableDeDupe
                 ? DeDupeGuard.aerospike(aerospikeClient, retryerFactory, metrics, namespace,
@@ -213,6 +214,11 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         } finally {
             metrics.recordFire(startNanos, magazineIdentifier);
         }
+    }
+
+    @Override
+    public OptionalInt activeFireShardCount(final MagazineContext context) {
+        return activeShards.activeShardCount(context);
     }
 
     @Override
