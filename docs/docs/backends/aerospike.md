@@ -105,7 +105,7 @@ The claim is never retried. See [delivery semantics](../concepts/delivery-semant
 ### Active shard discovery
 
 Which shards hold data is cached per magazine and refreshed every `activeShardRefreshSeconds`
-(default 5) on access, so idle magazines cost nothing. Each refresh is one batch read across every
+(default 8, jittered ±50%) on access, so idle magazines cost nothing. Each refresh is one batch read across every
 shard.
 
 A shard counts as active only when **both** ledgers agree:

@@ -43,9 +43,31 @@ final class AerospikeStorageValidator {
         if (storageConfig.getMaxFireHoleSkips() < 1) {
             throw MagazineExceptions.invalidConfiguration("Max fire hole skips must be at least 1.");
         }
+        if (storageConfig.getInFlightWriteWaitMs() < AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS) {
+            throw MagazineExceptions.invalidConfiguration(String.format(
+                    "In-flight write wait must be at least %d ms.", AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS));
+        }
+        if (storageConfig.getActiveShardRefreshJitterPercent() < 0
+                || storageConfig.getActiveShardRefreshJitterPercent() > 100) {
+            throw MagazineExceptions.invalidConfiguration("Active shard refresh jitter must be 0 to 100 percent.");
+        }
         if (storageConfig.getActiveShardRefreshSeconds() < 1) {
             throw MagazineExceptions.invalidConfiguration(
                     "Active shard refresh seconds must be at least 1.");
+        }
+        if (Objects.isNull(storageConfig.getSettings())) {
+            throw MagazineExceptions.invalidConfiguration("Magazine settings are required.");
+        }
+        final AerospikeRetryConfig retry = storageConfig.getRetry();
+        if (Objects.isNull(retry) || retry.getMaxAttempts() < 1) {
+            throw MagazineExceptions.invalidConfiguration("Retry max attempts must be at least 1.");
+        }
+        if (Objects.isNull(retry.getRetryableResultCodes())) {
+            throw MagazineExceptions.invalidConfiguration("Retryable result codes are required.");
+        }
+        if (retry.getBaseDelayMs() < 0 || retry.getMaxDelayMs() < retry.getBaseDelayMs()) {
+            throw MagazineExceptions.invalidConfiguration(
+                    "Retry delays must satisfy 0 <= base delay <= max delay.");
         }
         validateFireHistory(storageConfig);
         return storageConfig;

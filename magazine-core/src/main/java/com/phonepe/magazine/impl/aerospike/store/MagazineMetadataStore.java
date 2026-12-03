@@ -196,11 +196,14 @@ public final class MagazineMetadataStore {
         for (int shard = 0; shard < context.getShards(); shard++) {
             final Record pointers = pointerRecords[shard];
             final Record counters = counterRecords[shard];
+            final long firePointer = longOrZero(pointers, AerospikeConstants.FIRE_POINTER);
+            final long loadPointer = longOrZero(pointers, AerospikeConstants.LOAD_POINTER);
+            final boolean counted = context.usesCounters();
             metaData.put(context.shardId(shard), new MetaData(
-                    longOrZero(counters, AerospikeConstants.FIRE_COUNTER),
-                    longOrZero(counters, AerospikeConstants.LOAD_COUNTER),
-                    longOrZero(pointers, AerospikeConstants.FIRE_POINTER),
-                    longOrZero(pointers, AerospikeConstants.LOAD_POINTER)));
+                    counted ? longOrZero(counters, AerospikeConstants.FIRE_COUNTER) : firePointer,
+                    counted ? longOrZero(counters, AerospikeConstants.LOAD_COUNTER) : loadPointer,
+                    firePointer,
+                    loadPointer));
         }
         return metaData;
     }
@@ -233,7 +236,7 @@ public final class MagazineMetadataStore {
         final int[] active = new int[context.getShards()];
         int found = 0;
         for (int shard = 0; shard < context.getShards(); shard++) {
-            if (isActive(pointerRecords[shard], counterRecords[shard])) {
+            if (isActive(pointerRecords[shard], counterRecords[shard], context.usesCounters())) {
                 active[found++] = shard;
             }
         }
@@ -260,11 +263,11 @@ public final class MagazineMetadataStore {
                 context.getMagazineIdentifier(), Objects.isNull(shard) ? 0 : shard));
     }
 
-    /** Unconsumed slots exist and some hold data. */
-    private static boolean isActive(final Record pointers, final Record counters) {
+    /** Unconsumed slots exist and some hold data; without counters, only the first is known. */
+    private static boolean isActive(final Record pointers, final Record counters, final boolean counted) {
         return Objects.nonNull(pointers)
-                && Objects.nonNull(counters)
-                && counters.getLong(AerospikeConstants.LOAD_COUNTER) > counters.getLong(AerospikeConstants.FIRE_COUNTER)
+                && (!counted || (Objects.nonNull(counters)
+                && counters.getLong(AerospikeConstants.LOAD_COUNTER) > counters.getLong(AerospikeConstants.FIRE_COUNTER)))
                 && pointers.getLong(AerospikeConstants.LOAD_POINTER) > pointers.getLong(AerospikeConstants.FIRE_POINTER);
     }
 

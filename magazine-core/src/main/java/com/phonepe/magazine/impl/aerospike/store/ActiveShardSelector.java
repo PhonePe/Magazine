@@ -24,6 +24,7 @@ import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
 import com.phonepe.magazine.impl.aerospike.common.ErrorMessage;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -37,21 +38,29 @@ import java.util.function.Function;
  * terminates the fire loop.
  * <p>
  * Each refresh is a batch read fanning out to every shard, so the discovery floor is
- * {@code magazines x shards / refreshSeconds} key reads per second. {@code refreshAfterWrite} only
- * refreshes on access, so idle magazines cost nothing. Refresh traffic is attributable through the
+ * {@code magazines x shards / refreshSeconds} key reads per second. Refresh is triggered on access,
+ * so idle magazines cost nothing. Each entry's refresh time is jittered so instances that loaded
+ * together do not all refresh together; it is fixed at load, so pruning does not postpone it. Refresh traffic is attributable through the
  * {@code refresh_active_shards} operation tag on {@code magazine.aerospike.calls}; this class holds
  * no metrics of its own.
  */
 public final class ActiveShardSelector {
 
-    private final LoadingCache<MagazineContext, int[]> cache;
+    private record Entry(int[] shards, long refreshAtNanos) {
+    }
+
+    private final LoadingCache<MagazineContext, Entry> cache;
+    private final long refreshNanos;
+    private final int jitterPercent;
 
     public ActiveShardSelector(final Function<MagazineContext, int[]> loader,
-            final int refreshSeconds) {
+            final int refreshSeconds,
+            final int jitterPercent) {
+        this.refreshNanos = TimeUnit.SECONDS.toNanos(refreshSeconds);
+        this.jitterPercent = jitterPercent;
         this.cache = Caffeine.newBuilder()
                 .maximumSize(AerospikeConstants.DEFAULT_MAX_ELEMENTS)
-                .refreshAfterWrite(refreshSeconds, TimeUnit.SECONDS)
-                .build(loader::apply);
+                .build(context -> new Entry(loader.apply(context), nextRefreshAt()));
     }
 
     /**
@@ -60,7 +69,11 @@ public final class ActiveShardSelector {
      *         no shard has data.
      */
     public Integer randomShardForFire(final MagazineContext context) {
-        final int[] activeShards = cache.get(context);
+        final Entry entry = cache.get(context);
+        if (System.nanoTime() - entry.refreshAtNanos() >= 0) {
+            cache.refresh(context);
+        }
+        final int[] activeShards = entry.shards();
         if (activeShards.length == 0) {
             throw MagazineExceptions.nothingToFire(
                     String.format(ErrorMessage.NO_DATA_TO_FIRE, context.getMagazineIdentifier()));
@@ -70,10 +83,17 @@ public final class ActiveShardSelector {
                 : activeShards[ThreadLocalRandom.current().nextInt(activeShards.length)];
     }
 
+    /** Cached count only; never loads. Empty when the magazine is not cached. */
+    public OptionalInt activeShardCount(final MagazineContext context) {
+        final Entry entry = cache.getIfPresent(context);
+        return entry == null ? OptionalInt.empty() : OptionalInt.of(entry.shards().length);
+    }
+
     /** Prune a shard the caller has just observed to be drained. No-op if not currently cached. */
     public void suppress(final MagazineContext context, final Integer shard) {
         final int target = Objects.isNull(shard) ? 0 : shard;
-        cache.asMap().computeIfPresent(context, (key, activeShards) -> {
+        cache.asMap().computeIfPresent(context, (key, entry) -> {
+            final int[] activeShards = entry.shards();
             final int[] remaining = new int[activeShards.length];
             int kept = 0;
             for (int activeShard : activeShards) {
@@ -81,7 +101,15 @@ public final class ActiveShardSelector {
                     remaining[kept++] = activeShard;
                 }
             }
-            return kept == activeShards.length ? activeShards : Arrays.copyOf(remaining, kept);
+            return kept == activeShards.length
+                    ? entry
+                    : new Entry(Arrays.copyOf(remaining, kept), entry.refreshAtNanos());
         });
+    }
+
+    private long nextRefreshAt() {
+        final long jitter = refreshNanos * jitterPercent / 100;
+        final long offset = jitter == 0 ? 0 : ThreadLocalRandom.current().nextLong(-jitter, jitter + 1);
+        return System.nanoTime() + refreshNanos + offset;
     }
 }

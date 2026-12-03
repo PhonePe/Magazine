@@ -97,7 +97,7 @@ class MagazineLifecycleTest extends AerospikeMagazineTestBase {
         assertEquals("DATA1", data.getData());
         magazine.delete(data);
         assertNull(aerospikeClient.get(aerospikeClient.getWritePolicyDefault(),
-                new Key("NAMESPACE", "DATA_SET", dataKey(data, 16))));
+                new Key("NAMESPACE", "DATA_SET", dataKey(data))));
 
         metaData = collectMetaData(magazine.getMetaData());
         assertEquals(1, metaData.getFireCounter());
@@ -143,12 +143,12 @@ class MagazineLifecycleTest extends AerospikeMagazineTestBase {
             fired.add(magazine.fire());
         }
         fired.forEach(data -> assertNotNull(aerospikeClient.get(aerospikeClient.getWritePolicyDefault(),
-                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(data, 16)))));
+                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(data)))));
 
         magazine.deleteAll(fired);
 
         fired.forEach(data -> assertNull(aerospikeClient.get(aerospikeClient.getWritePolicyDefault(),
-                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(data, 16)))));
+                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(data)))));
     }
 
     @Test
@@ -163,7 +163,7 @@ class MagazineLifecycleTest extends AerospikeMagazineTestBase {
         magazine.deleteAll(List.of(fired));
 
         assertNull(aerospikeClient.get(aerospikeClient.getWritePolicyDefault(),
-                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(fired, 16))));
+                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(fired))));
     }
 
     @Test
@@ -182,7 +182,7 @@ class MagazineLifecycleTest extends AerospikeMagazineTestBase {
         assertDoesNotThrow(() -> magazine.deleteAll(List.of(first, second)));
 
         assertNull(aerospikeClient.get(aerospikeClient.getWritePolicyDefault(),
-                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(second, 16))));
+                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(second))));
     }
 
     @Test
@@ -214,7 +214,7 @@ class MagazineLifecycleTest extends AerospikeMagazineTestBase {
 
         // validation runs before any delete, so the owned record must survive the rejection
         assertNotNull(aerospikeClient.get(aerospikeClient.getWritePolicyDefault(),
-                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(mine, 16))));
+                new Key("NAMESPACE", "FARM_ID_DATA_SET", dataKey(mine))));
     }
 
     @Test

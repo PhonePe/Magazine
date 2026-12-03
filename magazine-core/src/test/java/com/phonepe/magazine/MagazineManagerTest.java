@@ -21,6 +21,7 @@ import com.phonepe.magazine.entity.FireCheckpoint;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.entity.StorageType;
 import com.phonepe.magazine.exception.ErrorCode;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -219,7 +221,7 @@ class MagazineManagerTest {
         @Override
         public MagazineContext initialize(final String magazineIdentifier) {
             initializations.incrementAndGet();
-            return new MagazineContext(magazineIdentifier, 2, 1);
+            return new MagazineContext(magazineIdentifier, 2, 1, new MagazineSettings());
         }
 
         @Override
@@ -240,6 +242,11 @@ class MagazineManagerTest {
         @Override
         public Map<String, MetaData> getMetaData(final MagazineContext context) {
             return Map.of();
+        }
+
+        @Override
+        public OptionalInt activeFireShardCount(final MagazineContext context) {
+            return OptionalInt.empty();
         }
 
         @Override

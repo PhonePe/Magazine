@@ -46,9 +46,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -74,6 +76,7 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
 
     private final Class<T> clazz;
     private final int maxFireHoleSkips;
+    private final long inFlightWriteWaitMillis;
     private final MagazineMetrics metrics;
     private final AerospikeMagazineInitializer initializer;
     private final MagazineMetadataStore metadataStore;
@@ -97,14 +100,18 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
 
         this.clazz = clazz;
         this.maxFireHoleSkips = storageConfig.getMaxFireHoleSkips();
+        this.inFlightWriteWaitMillis = storageConfig.getInFlightWriteWaitMs();
         this.namespace = storageConfig.getNamespace();
         this.dataSetName = AerospikeNaming.resolveSetName(storageConfig.getDataSetName(), farmId, scope);
         this.metaSetName = AerospikeNaming.resolveSetName(storageConfig.getMetaSetName(), farmId, scope);
         this.metrics = resolveMetrics(storageConfig.isMetricsEnabled(), meterRegistry);
 
-        final AerospikeRetryer retryerFactory = new AerospikeRetryer();
+        final AerospikeRetryer retryerFactory = new AerospikeRetryer(storageConfig.getRetry().getMaxAttempts(),
+                storageConfig.getRetry().getBaseDelayMs(), storageConfig.getRetry().getMaxDelayMs(),
+                storageConfig.getRetry().getRetryableResultCodes());
         this.initializer = new AerospikeMagazineInitializer(aerospikeClient, retryerFactory,
-                namespace, metaSetName, storageConfig.getShards(), storageConfig.isAllowShardIncrease());
+                namespace, metaSetName, storageConfig.getShards(), storageConfig.isAllowShardIncrease(),
+                storageConfig.getSettings());
         this.metadataStore = new MagazineMetadataStore(aerospikeClient, retryerFactory, metrics,
                 namespace, metaSetName, getMetaDataTtl(),
                 new FireHistoryStore.FireHistoryConfig(storageConfig.isFireHistoryEnabled(),
@@ -112,10 +119,10 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         this.dataStore = new MagazineDataStore<>(aerospikeClient, retryerFactory, metrics,
                 namespace, dataSetName, getRecordTtl(), clazz);
         this.activeShards = new ActiveShardSelector(this::loadActiveShards,
-                storageConfig.getActiveShardRefreshSeconds());
+                storageConfig.getActiveShardRefreshSeconds(), storageConfig.getActiveShardRefreshJitterPercent());
 
         this.deDupeGuard = enableDeDupe
-                ? DeDupeGuard.aerospike(aerospikeClient, metrics, namespace,
+                ? DeDupeGuard.aerospike(aerospikeClient, retryerFactory, metrics, namespace,
                         farmId, clientId, scope, getRecordTtl())
                 : DeDupeGuard.disabled();
     }
@@ -167,8 +174,8 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
             // balance instead.
             final Integer shard = selectShard(context);
             final long loadPointer = metadataStore.incrementAndGetLoadPointer(context, shard);
-            final boolean loaded = dataStore.write(context, shard, loadPointer, data);
-            if (loaded) {
+            final boolean loaded = writeOrMarkHole(context, shard, loadPointer, data);
+            if (loaded && context.usesCounters()) {
                 metadataStore.decrementFireCounter(context, shard);
             }
             return loaded;
@@ -207,6 +214,11 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         } finally {
             metrics.recordFire(startNanos, magazineIdentifier);
         }
+    }
+
+    @Override
+    public OptionalInt activeFireShardCount(final MagazineContext context) {
+        return activeShards.activeShardCount(context);
     }
 
     @Override
@@ -296,8 +308,8 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         }
         metrics.fireClaim(magazineIdentifier, MagazineMetrics.ClaimOutcome.WON);
         final long claimedPointer = claimed.getAsLong();
-        final Record dataRecord = dataStore.read(context, shard, claimedPointer);
-        if (Objects.isNull(dataRecord)) {
+        final Record dataRecord = readOrAwaitInFlightWrite(context, shard, claimedPointer);
+        if (Objects.isNull(dataRecord) || MagazineDataStore.isHoleMarker(dataRecord)) {
             metrics.fireHoleSkip(magazineIdentifier);
             if (++holeSkips[0] >= maxFireHoleSkips) {
                 throw MagazineExceptions.retriesExhausted(
@@ -305,7 +317,9 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
             }
             return null;
         }
-        metadataStore.incrementFireCounter(context, shard);
+        if (context.usesCounters()) {
+            metadataStore.incrementFireCounter(context, shard);
+        }
         metrics.fireOutcome(magazineIdentifier, MagazineMetrics.FireOutcome.DELIVERED);
         return MagazineData.<T>builder()
                 .firePointer(claimedPointer)
@@ -318,11 +332,43 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
     private boolean append(final MagazineContext context, final T data) {
         final Integer shard = selectShard(context);
         final long loadPointer = metadataStore.incrementAndGetLoadPointer(context, shard);
-        final boolean written = dataStore.write(context, shard, loadPointer, data);
-        if (written) {
+        final boolean written = writeOrMarkHole(context, shard, loadPointer, data);
+        if (written && context.usesCounters()) {
             metadataStore.incrementLoadCounter(context, shard);
         }
         return written;
+    }
+
+    private boolean writeOrMarkHole(final MagazineContext context, final Integer shard, final long pointer,
+            final T data) {
+        try {
+            return dataStore.write(context, shard, pointer, data);
+        } catch (RuntimeException e) {
+            dataStore.markHole(context, shard, pointer);
+            throw e;
+        }
+    }
+
+    /**
+     * The load pointer moves before the data is written, so a claimed slot can be empty only
+     * because its write is still in flight. Waits for data or a hole marker, up to the configured
+     * bound; null after that means the loader died mid-load and the slot is a hole.
+     */
+    private Record readOrAwaitInFlightWrite(final MagazineContext context, final Integer shard, final long pointer) {
+        Record dataRecord = dataStore.read(context, shard, pointer);
+        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(inFlightWriteWaitMillis);
+        long pollMillis = 10;
+        while (Objects.isNull(dataRecord) && System.nanoTime() < deadline) {
+            try {
+                TimeUnit.MILLISECONDS.sleep(pollMillis);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw MagazineExceptions.retriesExhausted("Interrupted while awaiting an in-flight write.", e);
+            }
+            pollMillis = Math.min(pollMillis * 2, AerospikeConstants.IN_FLIGHT_WRITE_MAX_POLL_MS);
+            dataRecord = dataStore.read(context, shard, pointer);
+        }
+        return dataRecord;
     }
 
     private int[] loadActiveShards(final MagazineContext context) {

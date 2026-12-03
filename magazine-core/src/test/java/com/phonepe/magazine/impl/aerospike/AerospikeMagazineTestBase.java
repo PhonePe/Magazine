@@ -23,6 +23,7 @@ import com.phonepe.magazine.core.BaseMagazineStorage;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.exception.ErrorCode;
 import com.phonepe.magazine.exception.MagazineException;
@@ -52,6 +53,8 @@ abstract class AerospikeMagazineTestBase {
      * Shared across every test class in the JVM: one container, one client. Building a client per
      * test method leaked a connection pool and a tend thread apiece.
      */
+    protected static final int DEFAULT_TEST_SHARDS = 16;
+
     protected final IAerospikeClient aerospikeClient = AerospikeTestContainer.client();
 
     protected final Random random = ThreadLocalRandom.current();
@@ -59,10 +62,10 @@ abstract class AerospikeMagazineTestBase {
     /**
      * Builds the data-record key through the production key layout, so a divergence would fail.
      */
-    protected String dataKey(final MagazineData<String> data, final int shards) {
+    protected String dataKey(final MagazineData<String> data) {
         return AerospikeNaming.name(
                 new MagazineContext(data.getMagazineIdentifier(),
-                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, shards),
+                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, DEFAULT_TEST_SHARDS, new MagazineSettings()),
                 data.getShard(), String.valueOf(data.getFirePointer()));
     }
 
@@ -72,7 +75,7 @@ abstract class AerospikeMagazineTestBase {
 
     protected <T> AerospikeStorage<T> buildMagazineStorage(Class<T> clazz, boolean enableDeDupe) {
         return buildStorage(buildStorageConfig("NAMESPACE", "DATA_SET", "META_SET",
-                        30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 16),
+                        30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, DEFAULT_TEST_SHARDS),
                 clazz, enableDeDupe, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL, aerospikeClient);
     }
 
@@ -143,6 +146,9 @@ abstract class AerospikeMagazineTestBase {
                 .recordTtl(recordTtl)
                 .metaDataTtl(metaDataTtl)
                 .shards(shards)
+                // Tests delete data records to make holes, which look like a loader that died
+                // mid-load; keep the wait for those short.
+                .inFlightWriteWaitMs(20)
                 .build();
     }
 

@@ -19,6 +19,8 @@ package com.phonepe.magazine.impl.aerospike;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.MagazineScope;
 import com.phonepe.magazine.impl.aerospike.store.DeDupeGuard;
+import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
+import com.phonepe.magazine.impl.aerospike.common.AerospikeRetryer;
 import com.phonepe.magazine.metrics.MagazineMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -52,10 +54,10 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
      * elapsed - silently dropping the caller's data.
      */
     @Test
-    void unconfirmedDeDupeClaimIsWithdrawnSoRetriesAreNotSuppressed() {
+    void unconfirmedDeDupeClaimIsWithdrawnSoRetriesAreNotSuppressed() throws InterruptedException {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         DeDupeGuard<String> guard = DeDupeGuard.aerospike(aerospikeClient,
-                new MagazineMetrics(registry), "NAMESPACE", "FARM_ID", "CLIENT_ID",
+                new AerospikeRetryer(3, 20, 200, AerospikeConstants.RETRYABLE_RESULT_CODES), new MagazineMetrics(registry), "NAMESPACE", "FARM_ID", "CLIENT_ID",
                 MagazineScope.LOCAL, 30 * 24 * 60 * 60);
 
         // First claim wins, but is abandoned without confirmation - as a failed load would.
@@ -71,7 +73,10 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
             retry.confirm();
         }
 
-        // Now that it is confirmed the marker stands, and the payload is suppressed.
+        // Now that it is confirmed the marker stands, and the payload is suppressed. A claim in the
+        // same millisecond would match the marker's instant and win (accepted trade-off), so step
+        // past it.
+        Thread.sleep(2);
         try (DeDupeGuard.Handle suppressed = guard.claim("WITHDRAWN_CLAIM_MAGAZINE", "PAYLOAD")) {
             assertTrue(suppressed.duplicate());
         }
