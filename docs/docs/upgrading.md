@@ -125,6 +125,39 @@ classpath. Declare it directly if you depended on it transitively.
 - **`Magazine.deleteAll(Collection<MagazineData<T>>)`** — retire a whole batch in one round trip.
   Optional for callers; **mandatory for anyone implementing `BaseMagazineStorage`**, see section 4.
 
+## Upgrading to 2.1
+
+### 2.1.0
+
+API changes (only if you build these types yourself):
+
+- `MagazineContext` has one constructor: `(magazineIdentifier, storageSchemaVersion, shards, MagazineSettings)`.
+- `BaseMagazineStorage` has a new abstract `activeFireShardCount(MagazineContext)`; implementations must add it.
+
+Behaviour changes with the defaults:
+
+- **Retries.** Only transient result codes are retried (timeout, `KEY_BUSY`, device overload,
+  partition unavailable, server not available, no more connections), 3 attempts with jittered
+  exponential backoff from 20 ms to 200 ms. Other failures fail at once as `RETRIES_EXHAUSTED`
+  (previously 5 attempts, fixed 10 ms, every code). Configure with `retry`.
+- **Dedupe marker writes are retried.** A retried write that had already landed is recognised by
+  its `modified_at` value, so it is not reported as a duplicate. Two claims of the same payload in
+  the same millisecond can both win (loaded twice, nothing lost).
+- **In-flight writes are no longer skipped.** A failed data write leaves a hole marker; `fire()`
+  skips markers at once and waits up to `inFlightWriteWaitMs` (default 1000) for a claimed slot
+  that has neither data nor a marker.
+- **Shard refresh** defaults to 8 s with ±50 % jitter (4 to 12 s); marking a shard drained no longer
+  postpones the refresh.
+
+New, opt-in:
+
+- `settings.metadataMode: POINTERS_ONLY` for new magazines: no load/fire counters are written or
+  stored, so one metadata write per load and fire. `getMetaData` reports counters equal to the
+  pointers. Persisted with the magazine; existing magazines keep their mode. **Upgrade every
+  process first**: an older version never sees such a magazine's shards as active.
+- `Magazine.activeFireShardCount()`: cached count of shards `fire()` considers active, for pacing
+  consumers. No storage call.
+
 ## Upgrading within 2.0
 
 ### 2.0.2
