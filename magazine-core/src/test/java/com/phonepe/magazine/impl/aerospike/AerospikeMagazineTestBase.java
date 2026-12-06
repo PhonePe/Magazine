@@ -16,6 +16,11 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import java.lang.reflect.Proxy;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.InvocationHandler;
+import com.aerospike.client.policy.WritePolicy;
+import com.aerospike.client.Bin;
 import com.aerospike.client.IAerospikeClient;
 import com.aerospike.client.Key;
 import com.phonepe.magazine.Magazine;
@@ -189,5 +194,33 @@ abstract class AerospikeMagazineTestBase {
                         .mapToLong(MetaData::getFireCounter)
                         .sum())
                 .build();
+    }
+
+    /** Decides what a single-bin-array {@code put(policy, key, bins)} does; {@code real} performs it. */
+    @FunctionalInterface
+    protected interface PutHook {
+
+        void put(Key key, Bin[] bins, Runnable real);
+    }
+
+    /**
+     * The real client with {@code put(policy, key, bins)} routed through {@code hook}. A proxy
+     * rather than a Mockito spy because the client's put is final.
+     */
+    protected IAerospikeClient withPutHook(final PutHook hook) {
+        final InvocationHandler handler = (proxy, method, args) -> {
+            if ("put".equals(method.getName()) && args.length == 3) {
+                hook.put((Key) args[1], (Bin[]) args[2], () -> aerospikeClient.put((WritePolicy) args[0],
+                        (Key) args[1], (Bin[]) args[2]));
+                return null;
+            }
+            try {
+                return method.invoke(aerospikeClient, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        };
+        return (IAerospikeClient) Proxy.newProxyInstance(IAerospikeClient.class.getClassLoader(),
+                new Class<?>[]{IAerospikeClient.class}, handler);
     }
 }

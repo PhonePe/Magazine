@@ -227,7 +227,7 @@ final class AerospikeMagazineInitializer {
     }
 
     private static MagazineSettings readSettings(final Record shardConfiguration) {
-        final Map<?, ?> stored = (Map<?, ?>) shardConfiguration.getMap(AerospikeConstants.SETTINGS_BIN);
+        final Map<?, ?> stored = shardConfiguration.getMap(AerospikeConstants.SETTINGS_BIN);
         if (Objects.isNull(stored)) {
             return new MagazineSettings();
         }

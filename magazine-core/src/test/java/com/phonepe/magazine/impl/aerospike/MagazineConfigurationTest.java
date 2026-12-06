@@ -16,6 +16,10 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import java.util.function.Consumer;
+import java.util.List;
+import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
+import com.phonepe.magazine.entity.MetadataMode;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.MagazineScope;
 import com.phonepe.magazine.exception.ErrorCode;
@@ -29,7 +33,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * Configuration and payload-type validation performed at construction time.
  */
 class MagazineConfigurationTest extends AerospikeMagazineTestBase {
-
     @Test
     void configurationValidationTest() {
         assertMagazineError(ErrorCode.INVALID_CONFIGURATION, () ->
@@ -96,5 +99,33 @@ class MagazineConfigurationTest extends AerospikeMagazineTestBase {
                 .scope(MagazineScope.GLOBAL)
                 .build());
         assertEquals(ErrorCode.NOT_IMPLEMENTED, exception.getErrorCode());
+    }
+
+    @Test
+    void newSettingsAreValidated() {
+        List<Consumer<AerospikeStorageConfig>> invalid = List.of(
+                config -> config.setRetry(null),
+                config -> config.getRetry().setMaxAttempts(0),
+                config -> config.getRetry().setRetryableResultCodes(null),
+                config -> config.getRetry().setBaseDelayMs(-1),
+                config -> config.getRetry().setMaxDelayMs(config.getRetry().getBaseDelayMs() - 1),
+                config -> config.setInFlightWriteWaitMs(AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS - 1),
+                config -> config.setActiveShardRefreshJitterPercent(-1),
+                config -> config.setActiveShardRefreshJitterPercent(101),
+                config -> config.setSettings(null));
+        for (Consumer<AerospikeStorageConfig> mutation : invalid) {
+            AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", "DATA_SET", "META_SET", 100, 200, 1);
+            mutation.accept(config);
+            assertMagazineError(ErrorCode.INVALID_CONFIGURATION, () -> buildStorage(config, String.class,
+                    false, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL, aerospikeClient));
+        }
+    }
+
+    @Test
+    void metadataModeRoundTripsThroughItsCode() {
+        for (MetadataMode mode : MetadataMode.values()) {
+            assertEquals(mode, MetadataMode.fromCode(mode.getCode()));
+        }
+        assertMagazineError(ErrorCode.INVALID_CONFIGURATION, () -> MetadataMode.fromCode(99));
     }
 }

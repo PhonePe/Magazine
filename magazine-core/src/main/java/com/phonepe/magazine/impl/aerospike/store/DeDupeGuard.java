@@ -24,9 +24,7 @@ import com.aerospike.client.Record;
 import com.aerospike.client.ResultCode;
 import com.aerospike.client.policy.RecordExistsAction;
 import com.aerospike.client.policy.WritePolicy;
-import com.phonepe.magazine.entity.MagazineScope;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
-import com.phonepe.magazine.impl.aerospike.common.AerospikeNaming;
 import com.phonepe.magazine.impl.aerospike.common.AerospikePolicies;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeRetryer;
 import com.phonepe.magazine.metrics.MagazineMetrics;
@@ -79,13 +77,9 @@ public interface DeDupeGuard<T> {
             final AerospikeRetryer retryer,
             final MagazineMetrics metrics,
             final String namespace,
-            final String farmId,
-            final String clientId,
-            final MagazineScope scope,
+            final String deDuperSetName,
             final int recordTtl) {
-        return new Aerospike<>(client, retryer, metrics, namespace,
-                AerospikeNaming.resolveSetName(AerospikeNaming.deDuperSetName(clientId), farmId, scope),
-                recordTtl);
+        return new Aerospike<>(client, retryer, metrics, namespace, deDuperSetName, recordTtl);
     }
 
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -144,6 +138,7 @@ public interface DeDupeGuard<T> {
         }
 
         @Override
+        @SuppressWarnings("java:S2245") // the claim token needs uniqueness, not unpredictability
         public Handle claim(final String magazineIdentifier, final T data) {
             final Key key = new Key(namespace, deDuperSetName, magazineIdentifier + data);
 

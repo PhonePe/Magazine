@@ -28,6 +28,7 @@ import java.util.OptionalInt;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import lombok.Value;
 
 /**
  * Caches which shards currently hold data and picks one at random to fire from.
@@ -40,13 +41,16 @@ import java.util.function.Function;
  * Each refresh is a batch read fanning out to every shard, so the discovery floor is
  * {@code magazines x shards / refreshSeconds} key reads per second. Refresh is triggered on access,
  * so idle magazines cost nothing. Each entry's refresh time is jittered so instances that loaded
- * together do not all refresh together; it is fixed at load, so pruning does not postpone it. Refresh traffic is attributable through the
- * {@code refresh_active_shards} operation tag on {@code magazine.aerospike.calls}; this class holds
+ * together do not all refresh together; it is fixed at load, so pruning does not postpone it.
+ * Refresh traffic is attributable through the {@code refresh_active_shards} operation tag on {@code magazine.aerospike.calls}; this class holds
  * no metrics of its own.
  */
 public final class ActiveShardSelector {
 
-    private record Entry(int[] shards, long refreshAtNanos) {
+    @Value
+    private static class Entry {
+        int[] shards;
+        long refreshAtNanos;
     }
 
     private final LoadingCache<MagazineContext, Entry> cache;
@@ -70,10 +74,10 @@ public final class ActiveShardSelector {
      */
     public Integer randomShardForFire(final MagazineContext context) {
         final Entry entry = cache.get(context);
-        if (System.nanoTime() - entry.refreshAtNanos() >= 0) {
+        if (System.nanoTime() - entry.getRefreshAtNanos() >= 0) {
             cache.refresh(context);
         }
-        final int[] activeShards = entry.shards();
+        final int[] activeShards = entry.getShards();
         if (activeShards.length == 0) {
             throw MagazineExceptions.nothingToFire(
                     String.format(ErrorMessage.NO_DATA_TO_FIRE, context.getMagazineIdentifier()));
@@ -86,14 +90,14 @@ public final class ActiveShardSelector {
     /** Cached count only; never loads. Empty when the magazine is not cached. */
     public OptionalInt activeShardCount(final MagazineContext context) {
         final Entry entry = cache.getIfPresent(context);
-        return entry == null ? OptionalInt.empty() : OptionalInt.of(entry.shards().length);
+        return entry == null ? OptionalInt.empty() : OptionalInt.of(entry.getShards().length);
     }
 
     /** Prune a shard the caller has just observed to be drained. No-op if not currently cached. */
     public void suppress(final MagazineContext context, final Integer shard) {
         final int target = Objects.isNull(shard) ? 0 : shard;
         cache.asMap().computeIfPresent(context, (key, entry) -> {
-            final int[] activeShards = entry.shards();
+            final int[] activeShards = entry.getShards();
             final int[] remaining = new int[activeShards.length];
             int kept = 0;
             for (int activeShard : activeShards) {
@@ -103,7 +107,7 @@ public final class ActiveShardSelector {
             }
             return kept == activeShards.length
                     ? entry
-                    : new Entry(Arrays.copyOf(remaining, kept), entry.refreshAtNanos());
+                    : new Entry(Arrays.copyOf(remaining, kept), entry.getRefreshAtNanos());
         });
     }
 

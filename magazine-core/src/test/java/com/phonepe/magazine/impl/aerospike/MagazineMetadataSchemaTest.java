@@ -37,7 +37,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * magazine written by an older version is opened by this one.
  */
 class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
-
     @Test
     void shardConfigurationHasFiveYearRetention() {
         // Initialised here rather than relied on from a shared fixture: this used to assert against
@@ -177,15 +176,6 @@ class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
                 .build());
     }
 
-    private AerospikeStorage<String> pointersOnlyStorage(final String dataSet, final String metaSet,
-            final SimpleMeterRegistry registry) {
-        AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", dataSet, metaSet,
-                30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
-        config.setSettings(MagazineSettings.builder().metadataMode(MetadataMode.POINTERS_ONLY).build());
-        return buildStorage(config, String.class, false, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL,
-                aerospikeClient, registry);
-    }
-
     @Test
     void pointersOnlyMagazineSkipsCounterWrites() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
@@ -231,5 +221,14 @@ class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
         MagazineContext reopened = buildStorage(config, String.class, false, "FARM_ID", "CLIENT_ID",
                 MagazineScope.LOCAL, aerospikeClient).initialize("MODE_IS_PERSISTED_MAGAZINE");
         assertTrue(reopened.usesCounters());
+    }
+
+    private AerospikeStorage<String> pointersOnlyStorage(final String dataSet, final String metaSet,
+            final SimpleMeterRegistry registry) {
+        AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", dataSet, metaSet,
+                30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
+        config.setSettings(MagazineSettings.builder().metadataMode(MetadataMode.POINTERS_ONLY).build());
+        return buildStorage(config, String.class, false, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL,
+                aerospikeClient, registry);
     }
 }

@@ -123,7 +123,8 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
 
         this.deDupeGuard = enableDeDupe
                 ? DeDupeGuard.aerospike(aerospikeClient, retryerFactory, metrics, namespace,
-                        farmId, clientId, scope, getRecordTtl())
+                        AerospikeNaming.resolveSetName(AerospikeNaming.deDuperSetName(clientId), farmId, scope),
+                        getRecordTtl())
                 : DeDupeGuard.disabled();
     }
 

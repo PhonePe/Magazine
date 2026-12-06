@@ -16,10 +16,16 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import com.aerospike.client.ResultCode;
+import com.aerospike.client.IAerospikeClient;
+import com.aerospike.client.AerospikeException;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.exception.ErrorCode;
 import com.phonepe.magazine.impl.aerospike.store.DeDupeGuard;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
+import com.phonepe.magazine.impl.aerospike.common.AerospikeNaming;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeRetryer;
 import com.phonepe.magazine.metrics.MagazineMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -32,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * suppress its own retry.
  */
 class MagazineDeDupeTest extends AerospikeMagazineTestBase {
-
     @Test
     void dedupeSuppressesRepeatedLoad() {
         // The marker is claimed with a CREATE_ONLY write, so the server admits exactly one creator
@@ -57,8 +62,9 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
     void unconfirmedDeDupeClaimIsWithdrawnSoRetriesAreNotSuppressed() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         DeDupeGuard<String> guard = DeDupeGuard.aerospike(aerospikeClient,
-                new AerospikeRetryer(3, 20, 200, AerospikeConstants.RETRYABLE_RESULT_CODES), new MagazineMetrics(registry), "NAMESPACE", "FARM_ID", "CLIENT_ID",
-                MagazineScope.LOCAL, 30 * 24 * 60 * 60);
+                new AerospikeRetryer(3, 20, 200, AerospikeConstants.RETRYABLE_RESULT_CODES), new MagazineMetrics(registry), "NAMESPACE",
+                AerospikeNaming.resolveSetName(AerospikeNaming.deDuperSetName("CLIENT_ID"), "FARM_ID", MagazineScope.LOCAL),
+                30 * 24 * 60 * 60);
 
         // First claim wins, but is abandoned without confirmation - as a failed load would.
         try (DeDupeGuard.Handle abandoned = guard.claim("WITHDRAWN_CLAIM_MAGAZINE", "PAYLOAD")) {
@@ -93,5 +99,42 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
         assertTrue(magazine.load("DATA"));
         assertTrue(magazine.load("DATA"));
         assertEquals(2, collectMetaData(magazine.getMetaData()).getLoadCounter());
+    }
+
+    /** A timeout after the marker landed: the retry sees its own token and keeps the claim. */
+    @Test
+    void retriedClaimThatHadLandedIsStillOurs() {
+        AtomicBoolean timedOut = new AtomicBoolean();
+        IAerospikeClient client = withPutHook((key, bins, real) -> {
+            real.run();
+            if (timedOut.compareAndSet(false, true)) {
+                throw new AerospikeException(ResultCode.TIMEOUT);
+            }
+        });
+
+        try (DeDupeGuard.Handle handle = guardOn(client).claim("LANDED_CLAIM_MAGAZINE", "PAYLOAD")) {
+            assertFalse(handle.duplicate());
+            handle.confirm();
+        }
+        assertTrue(timedOut.get());
+        try (DeDupeGuard.Handle again = guardOn(aerospikeClient).claim("LANDED_CLAIM_MAGAZINE", "PAYLOAD")) {
+            assertTrue(again.duplicate());
+        }
+    }
+
+    @Test
+    void nonRetryableClaimFailureIsSurfaced() {
+        IAerospikeClient client = withPutHook((key, bins, real) -> {
+            throw new AerospikeException(ResultCode.SERVER_ERROR);
+        });
+        DeDupeGuard<String> guard = guardOn(client);
+        assertMagazineError(ErrorCode.RETRIES_EXHAUSTED, () -> guard.claim("FAILED_CLAIM_MAGAZINE", "PAYLOAD"));
+    }
+
+    private DeDupeGuard<String> guardOn(final IAerospikeClient client) {
+        return DeDupeGuard.aerospike(client, new AerospikeRetryer(3, 0, 0, AerospikeConstants.RETRYABLE_RESULT_CODES),
+                new MagazineMetrics(new SimpleMeterRegistry()), "NAMESPACE",
+                AerospikeNaming.resolveSetName(AerospikeNaming.deDuperSetName("CLIENT_ID"), "FARM_ID", MagazineScope.LOCAL),
+                30 * 24 * 60 * 60);
     }
 }

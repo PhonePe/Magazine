@@ -16,38 +16,36 @@
 
 package com.phonepe.magazine.impl.aerospike.store;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineSettings;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ActiveShardSelectorTest {
-
     private static final MagazineContext CONTEXT = new MagazineContext("SELECTOR", 2, 4, new MagazineSettings());
 
     @Test
-    void suppressingDoesNotPostponeTheRefresh() throws InterruptedException {
+    void suppressingDoesNotPostponeTheRefresh() {
         AtomicInteger loads = new AtomicInteger();
         ActiveShardSelector selector = new ActiveShardSelector(context -> {
             loads.incrementAndGet();
             return new int[]{0, 1, 2, 3};
         }, 1, 0);
         selector.randomShardForFire(CONTEXT);
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_200);
-        while (System.nanoTime() < deadline) {
+        // Keep suppressing past the 1 s refresh time; with write-based refresh this postponed it.
+        final long suppressUntil = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_200);
+        await().pollInterval(Duration.ofMillis(100)).atMost(Duration.ofSeconds(3)).until(() -> {
             selector.suppress(CONTEXT, 3);
-            TimeUnit.MILLISECONDS.sleep(100);
-        }
+            return System.nanoTime() >= suppressUntil;
+        });
         selector.randomShardForFire(CONTEXT);
-        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (loads.get() < 2 && System.nanoTime() < deadline) {
-            TimeUnit.MILLISECONDS.sleep(10);
-        }
-        assertEquals(2, loads.get());
+        await().atMost(Duration.ofSeconds(2)).until(() -> loads.get() == 2);
     }
 
     @Test
