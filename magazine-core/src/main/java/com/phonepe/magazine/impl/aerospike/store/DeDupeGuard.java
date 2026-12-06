@@ -32,6 +32,7 @@ import com.phonepe.magazine.impl.aerospike.common.AerospikeRetryer;
 import com.phonepe.magazine.metrics.MagazineMetrics;
 import com.phonepe.magazine.metrics.StorageOperation;
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -146,21 +147,19 @@ public interface DeDupeGuard<T> {
         public Handle claim(final String magazineIdentifier, final T data) {
             final Key key = new Key(namespace, deDuperSetName, magazineIdentifier + data);
 
-            // Every attempt writes the same instant, so a KEY_EXISTS carrying it is our own earlier
-            // attempt that timed out after landing. Trade-off: two claims of the same payload in
-            // the same millisecond both win and load it twice. Rare, and fails open (no loss);
-            // accepted to avoid an extra bin per marker.
-            final long claimedAt = System.currentTimeMillis();
+            // Every attempt writes the same random token, so a KEY_EXISTS carrying it is our own
+            // earlier attempt that timed out after landing, not someone else's marker.
+            final long token = ThreadLocalRandom.current().nextLong();
             final boolean claimed = retryer.call(() -> {
                 metrics.aerospikeCall(magazineIdentifier, StorageOperation.CLAIM_DEDUPE_MARKER);
                 try {
-                    client.put(claimPolicy, key, new Bin(AerospikeConstants.MODIFIED_AT, claimedAt));
+                    client.put(claimPolicy, key, new Bin(AerospikeConstants.CLAIM_TOKEN, token));
                     return true;
                 } catch (AerospikeException e) {
                     if (e.getResultCode() != ResultCode.KEY_EXISTS_ERROR) {
                         throw e;
                     }
-                    return isOwnClaim(key, claimedAt);
+                    return isOwnClaim(key, token);
                 }
             });
             if (!claimed) {
@@ -171,9 +170,9 @@ public interface DeDupeGuard<T> {
             return new ClaimedHandle(magazineIdentifier, key);
         }
 
-        private boolean isOwnClaim(final Key key, final long claimedAt) {
-            final Record existing = client.get(client.getReadPolicyDefault(), key, AerospikeConstants.MODIFIED_AT);
-            return Objects.nonNull(existing) && existing.getLong(AerospikeConstants.MODIFIED_AT) == claimedAt;
+        private boolean isOwnClaim(final Key key, final long token) {
+            final Record existing = client.get(client.getReadPolicyDefault(), key, AerospikeConstants.CLAIM_TOKEN);
+            return Objects.nonNull(existing) && existing.getLong(AerospikeConstants.CLAIM_TOKEN) == token;
         }
 
         @NoArgsConstructor(access = AccessLevel.PRIVATE)

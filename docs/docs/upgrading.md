@@ -141,8 +141,8 @@ Behaviour changes with the defaults:
   exponential backoff from 20 ms to 200 ms. Other failures fail at once as `RETRIES_EXHAUSTED`
   (previously 5 attempts, fixed 10 ms, every code). Configure with `retry`.
 - **Dedupe marker writes are retried.** A retried write that had already landed is recognised by
-  its `modified_at` value, so it is not reported as a duplicate. Two claims of the same payload in
-  the same millisecond can both win (loaded twice, nothing lost).
+  the random claim token in its single bin (`t`, replacing `modified_at`), so it is not reported as
+  a duplicate.
 - **In-flight writes are no longer skipped.** A failed data write leaves a hole marker; `fire()`
   skips markers at once and waits up to `inFlightWriteWaitMs` (default 1000) for a claimed slot
   that has neither data nor a marker.

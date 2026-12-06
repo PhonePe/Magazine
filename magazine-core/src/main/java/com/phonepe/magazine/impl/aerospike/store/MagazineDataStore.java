@@ -50,8 +50,8 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Reads and writes the payload records themselves, keyed by {@code <magazine>[_SHARD_<n>]_<pointer>}.
  * <p>
- * Records carry only the payload; the {@code modified_at} bin these used to write was never read
- * back, so it was pure width on the hottest write path. Data keys embed the pointer, so unlike
+ * Records carry only the payload (or, for a failed write, a hole marker). Data keys embed the
+ * pointer, so unlike
  * metadata keys they cannot be precomputed.
  */
 @Slf4j

@@ -54,7 +54,7 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
      * elapsed - silently dropping the caller's data.
      */
     @Test
-    void unconfirmedDeDupeClaimIsWithdrawnSoRetriesAreNotSuppressed() throws InterruptedException {
+    void unconfirmedDeDupeClaimIsWithdrawnSoRetriesAreNotSuppressed() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         DeDupeGuard<String> guard = DeDupeGuard.aerospike(aerospikeClient,
                 new AerospikeRetryer(3, 20, 200, AerospikeConstants.RETRYABLE_RESULT_CODES), new MagazineMetrics(registry), "NAMESPACE", "FARM_ID", "CLIENT_ID",
@@ -73,10 +73,7 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
             retry.confirm();
         }
 
-        // Now that it is confirmed the marker stands, and the payload is suppressed. A claim in the
-        // same millisecond would match the marker's instant and win (accepted trade-off), so step
-        // past it.
-        Thread.sleep(2);
+        // Now that it is confirmed the marker stands, and the payload is suppressed.
         try (DeDupeGuard.Handle suppressed = guard.claim("WITHDRAWN_CLAIM_MAGAZINE", "PAYLOAD")) {
             assertTrue(suppressed.duplicate());
         }

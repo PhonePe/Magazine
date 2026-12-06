@@ -35,7 +35,7 @@ public final class AerospikeConstants {
     // --- bins -------------------------------------------------------------------------------
     public static final String DATA = "data";
     public static final String HOLE = "hole";
-    public static final String MODIFIED_AT = "modified_at";
+    public static final String CLAIM_TOKEN = "t";
     public static final String LOAD_COUNTER = "LOAD_COUNTER";
     public static final String FIRE_COUNTER = "FIRE_COUNTER";
     public static final String LOAD_POINTER = "LOAD_POINTER";
