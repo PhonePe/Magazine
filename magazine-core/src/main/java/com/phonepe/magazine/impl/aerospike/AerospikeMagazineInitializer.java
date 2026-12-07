@@ -27,12 +27,15 @@ import com.aerospike.client.exp.Exp;
 import com.aerospike.client.policy.RecordExistsAction;
 import com.aerospike.client.policy.WritePolicy;
 import com.phonepe.magazine.entity.MagazineContext;
+import com.phonepe.magazine.entity.MagazineSettings;
+import com.phonepe.magazine.entity.MetadataMode;
 import com.phonepe.magazine.exception.MagazineException;
 import com.phonepe.magazine.exception.MagazineExceptions;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeNaming;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeRetryer;
 import com.phonepe.magazine.impl.aerospike.common.ErrorMessage;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +59,7 @@ final class AerospikeMagazineInitializer {
     /** Shard count applied only when creating a magazine that does not yet exist. */
     private final int configuredShards;
     private final boolean allowShardIncrease;
+    private final MagazineSettings settings;
 
     MagazineContext initialize(final String magazineIdentifier) {
         try {
@@ -81,7 +85,7 @@ final class AerospikeMagazineInitializer {
                     .call(() -> createOrRead(writePolicy, shardConfigurationKey));
             if (result.created()) {
                 return new MagazineContext(magazineIdentifier,
-                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, configuredShards);
+                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, configuredShards, settings);
             }
             shardConfiguration = result.existingRecord();
         }
@@ -100,7 +104,8 @@ final class AerospikeMagazineInitializer {
         final int storedShards = shardConfiguration.getInt(AerospikeConstants.SHARDS_BIN);
         final int effectiveShards = reconcileShards(shardConfigurationKey,
                 magazineIdentifier, storedShards, schemaVersion);
-        return new MagazineContext(magazineIdentifier, schemaVersion, effectiveShards);
+        return new MagazineContext(magazineIdentifier, schemaVersion, effectiveShards,
+                readSettings(shardConfiguration));
     }
 
     /**
@@ -179,7 +184,9 @@ final class AerospikeMagazineInitializer {
             client.put(writePolicy, key,
                     new Bin(AerospikeConstants.SHARDS_BIN, configuredShards),
                     new Bin(AerospikeConstants.METADATA_SCHEMA_VERSION, AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION),
-                    new Bin(AerospikeConstants.CREATED_AT, System.currentTimeMillis()));
+                    new Bin(AerospikeConstants.CREATED_AT, System.currentTimeMillis()),
+                    new Bin(AerospikeConstants.SETTINGS_BIN,
+                            Map.of(AerospikeConstants.METADATA_MODE_SETTING, settings.getMetadataMode().getCode())));
             return new InitializationResult(true, null);
         } catch (AerospikeException e) {
             final Record existing = client.get(client.getReadPolicyDefault(), key);
@@ -217,6 +224,17 @@ final class AerospikeMagazineInitializer {
                         "Magazine shard configuration changed concurrently.");
             }
         });
+    }
+
+    private static MagazineSettings readSettings(final Record shardConfiguration) {
+        final Map<?, ?> stored = shardConfiguration.getMap(AerospikeConstants.SETTINGS_BIN);
+        if (Objects.isNull(stored)) {
+            return new MagazineSettings();
+        }
+        return MagazineSettings.builder()
+                .metadataMode(MetadataMode.fromCode(
+                        ((Number) stored.get(AerospikeConstants.METADATA_MODE_SETTING)).intValue()))
+                .build();
     }
 
     private record InitializationResult(boolean created, Record existingRecord) {

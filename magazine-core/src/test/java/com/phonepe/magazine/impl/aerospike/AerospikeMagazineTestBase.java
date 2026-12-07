@@ -16,6 +16,11 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import java.lang.reflect.Proxy;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.InvocationHandler;
+import com.aerospike.client.policy.WritePolicy;
+import com.aerospike.client.Bin;
 import com.aerospike.client.IAerospikeClient;
 import com.aerospike.client.Key;
 import com.phonepe.magazine.Magazine;
@@ -23,6 +28,7 @@ import com.phonepe.magazine.core.BaseMagazineStorage;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.exception.ErrorCode;
 import com.phonepe.magazine.exception.MagazineException;
@@ -52,6 +58,8 @@ abstract class AerospikeMagazineTestBase {
      * Shared across every test class in the JVM: one container, one client. Building a client per
      * test method leaked a connection pool and a tend thread apiece.
      */
+    protected static final int DEFAULT_TEST_SHARDS = 16;
+
     protected final IAerospikeClient aerospikeClient = AerospikeTestContainer.client();
 
     protected final Random random = ThreadLocalRandom.current();
@@ -59,10 +67,10 @@ abstract class AerospikeMagazineTestBase {
     /**
      * Builds the data-record key through the production key layout, so a divergence would fail.
      */
-    protected String dataKey(final MagazineData<String> data, final int shards) {
+    protected String dataKey(final MagazineData<String> data) {
         return AerospikeNaming.name(
                 new MagazineContext(data.getMagazineIdentifier(),
-                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, shards),
+                        AerospikeConstants.UNIFIED_METADATA_SCHEMA_VERSION, DEFAULT_TEST_SHARDS, new MagazineSettings()),
                 data.getShard(), String.valueOf(data.getFirePointer()));
     }
 
@@ -72,7 +80,7 @@ abstract class AerospikeMagazineTestBase {
 
     protected <T> AerospikeStorage<T> buildMagazineStorage(Class<T> clazz, boolean enableDeDupe) {
         return buildStorage(buildStorageConfig("NAMESPACE", "DATA_SET", "META_SET",
-                        30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 16),
+                        30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, DEFAULT_TEST_SHARDS),
                 clazz, enableDeDupe, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL, aerospikeClient);
     }
 
@@ -143,6 +151,9 @@ abstract class AerospikeMagazineTestBase {
                 .recordTtl(recordTtl)
                 .metaDataTtl(metaDataTtl)
                 .shards(shards)
+                // Tests delete data records to make holes, which look like a loader that died
+                // mid-load; keep the wait for those short.
+                .inFlightWriteWaitMs(20)
                 .build();
     }
 
@@ -183,5 +194,33 @@ abstract class AerospikeMagazineTestBase {
                         .mapToLong(MetaData::getFireCounter)
                         .sum())
                 .build();
+    }
+
+    /** Decides what a single-bin-array {@code put(policy, key, bins)} does; {@code real} performs it. */
+    @FunctionalInterface
+    protected interface PutHook {
+
+        void put(Key key, Bin[] bins, Runnable real);
+    }
+
+    /**
+     * The real client with {@code put(policy, key, bins)} routed through {@code hook}. A proxy
+     * rather than a Mockito spy because the client's put is final.
+     */
+    protected IAerospikeClient withPutHook(final PutHook hook) {
+        final InvocationHandler handler = (proxy, method, args) -> {
+            if ("put".equals(method.getName()) && args.length == 3) {
+                hook.put((Key) args[1], (Bin[]) args[2], () -> aerospikeClient.put((WritePolicy) args[0],
+                        (Key) args[1], (Bin[]) args[2]));
+                return null;
+            }
+            try {
+                return method.invoke(aerospikeClient, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        };
+        return (IAerospikeClient) Proxy.newProxyInstance(IAerospikeClient.class.getClassLoader(),
+                new Class<?>[]{IAerospikeClient.class}, handler);
     }
 }

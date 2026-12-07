@@ -49,7 +49,7 @@ Config fields and their defaults are documented in [Defaults](../concepts/defaul
 | Metadata (unified) | `<magazine>_SHARD_<n>_METADATA` | `LOAD_POINTER`, `FIRE_POINTER`, `LOAD_COUNTER`, `FIRE_COUNTER`, and `FIRE_HISTORY` when enabled |
 | Metadata (legacy) | `<magazine>_SHARD_<n>_POINTERS` and `..._COUNTERS` | pointers / counters split across two records |
 | Data | `<magazine>_SHARD_<n>_<pointer>` | `data` |
-| Dedupe marker | `<magazine><payload>` in `<clientId>_deduper` | `modified_at` |
+| Dedupe marker | `<magazine><payload>` in `<clientId>_deduper` | `t` (claim token) |
 
 Unsharded magazines (`shards <= 1`) omit the `SHARD_<n>` fragment entirely. That is why an
 unsharded magazine holding undelivered records can never be promoted to sharded — the flat keys
@@ -105,7 +105,7 @@ The claim is never retried. See [delivery semantics](../concepts/delivery-semant
 ### Active shard discovery
 
 Which shards hold data is cached per magazine and refreshed every `activeShardRefreshSeconds`
-(default 5) on access, so idle magazines cost nothing. Each refresh is one batch read across every
+(default 8, jittered ±50%) on access, so idle magazines cost nothing. Each refresh is one batch read across every
 shard.
 
 A shard counts as active only when **both** ledgers agree:

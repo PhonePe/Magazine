@@ -16,6 +16,16 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import java.util.OptionalInt;
+import java.util.Map;
+import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
+import com.aerospike.client.ResultCode;
+import com.aerospike.client.Record;
+import com.aerospike.client.IAerospikeClient;
+import com.aerospike.client.AerospikeException;
+import com.aerospike.client.Bin;
 import com.aerospike.client.Key;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.MagazineData;
@@ -30,6 +40,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
@@ -41,7 +52,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * consumers each claim a record exactly once.
  */
 class MagazineFireTest extends AerospikeMagazineTestBase {
-
     @Test
     void emptyMagazineReturnsNothingToFire() {
         Magazine<String> magazine = Magazine.<String>builder()
@@ -210,7 +220,108 @@ class MagazineFireTest extends AerospikeMagazineTestBase {
             assertMagazineError(ErrorCode.RETRIES_EXHAUSTED, magazine::fire);
             assertTrue(Thread.currentThread().isInterrupted());
         } finally {
-            Thread.interrupted();
+            // Clears the flag so it does not leak into later tests.
+            assertTrue(Thread.interrupted());
         }
+    }
+
+    @Test
+    void fireWaitsForAWriteStillInFlight() throws Exception {
+        // The slot is claimed while its data is not yet written; the write lands later and must
+        // still be delivered rather than skipped as a hole.
+        Magazine<String> magazine = unshardedMagazine("IN_FLIGHT_MAGAZINE", "IN_FLIGHT_DATA", 5_000);
+        assertTrue(magazine.load("FIRST"));
+        assertTrue(magazine.load("LATE"));
+        Key lateKey = new Key("NAMESPACE", "FARM_ID_IN_FLIGHT_DATA", "IN_FLIGHT_MAGAZINE_2");
+        assertTrue(aerospikeClient.delete(aerospikeClient.getWritePolicyDefault(), lateKey));
+        assertEquals("FIRST", magazine.fire().getData());
+
+        CompletableFuture<Void> lateWrite = CompletableFuture.runAsync(
+                () -> aerospikeClient.put(aerospikeClient.getWritePolicyDefault(), lateKey, new Bin("data", "LATE")),
+                CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS));
+        assertEquals("LATE", magazine.fire().getData());
+        lateWrite.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void fireSkipsAHoleMarkerWithoutWaiting() {
+        Magazine<String> magazine = unshardedMagazine("HOLE_MARKER_MAGAZINE", "HOLE_MARKER_DATA", 10_000);
+        assertTrue(magazine.load("FAILED"));
+        assertTrue(magazine.load("NEXT"));
+        Key failedKey = new Key("NAMESPACE", "FARM_ID_HOLE_MARKER_DATA", "HOLE_MARKER_MAGAZINE_1");
+        aerospikeClient.delete(aerospikeClient.getWritePolicyDefault(), failedKey);
+        aerospikeClient.put(aerospikeClient.getWritePolicyDefault(), failedKey, new Bin("hole", 1));
+
+        long startedAt = System.nanoTime();
+        assertEquals("NEXT", magazine.fire().getData());
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) < 2_000);
+    }
+
+    @Test
+    void failedDataWriteLeavesAHoleMarkerThatFireAndPeekSkip() {
+        Magazine<String> failing = magazineOn(failingPuts("data"), "FAILED_WRITE_MAGAZINE");
+        assertMagazineError(ErrorCode.RETRIES_EXHAUSTED, () -> failing.load("LOST"));
+        assertMagazineError(ErrorCode.RETRIES_EXHAUSTED, () -> failing.reload("LOST_AGAIN"));
+
+        Magazine<String> magazine = magazineOn(aerospikeClient, "FAILED_WRITE_MAGAZINE");
+        assertTrue(magazine.load("NEXT"));
+        Record marker = aerospikeClient.get(aerospikeClient.getReadPolicyDefault(),
+                new Key("NAMESPACE", "FARM_ID_FAILED_WRITE_MAGAZINE_DATA", "FAILED_WRITE_MAGAZINE_1"));
+        assertNotNull(marker.getValue(AerospikeConstants.HOLE));
+        assertTrue(magazine.peek(Map.of(0, Set.of(1L, 2L))).isEmpty());
+        assertEquals("NEXT", magazine.fire().getData());
+        assertEquals(OptionalInt.of(1), magazine.activeFireShardCount());
+    }
+
+    @Test
+    void failedHoleMarkerWriteDoesNotMaskTheLoadFailure() {
+        IAerospikeClient client = withPutHook((key, bins, real) -> {
+            throw new AerospikeException(ResultCode.SERVER_ERROR);
+        });
+        magazineOn(aerospikeClient, "NO_MARKER_MAGAZINE");
+        Magazine<String> magazine = magazineOn(client, "NO_MARKER_MAGAZINE");
+        assertMagazineError(ErrorCode.RETRIES_EXHAUSTED, () -> magazine.load("LOST"));
+        assertNull(aerospikeClient.get(aerospikeClient.getReadPolicyDefault(),
+                new Key("NAMESPACE", "FARM_ID_NO_MARKER_MAGAZINE_DATA", "NO_MARKER_MAGAZINE_1")));
+    }
+
+    @Test
+    void activeFireShardCountIsEmptyBeforeTheFirstFire() {
+        Magazine<String> magazine = unshardedMagazine("COUNT_MAGAZINE", "COUNT_DATA", 20);
+        assertTrue(magazine.load("DATA"));
+        assertTrue(magazine.activeFireShardCount().isEmpty());
+        assertEquals("DATA", magazine.fire().getData());
+        assertEquals(OptionalInt.of(1), magazine.activeFireShardCount());
+    }
+
+    private Magazine<String> unshardedMagazine(final String id, final String dataSet, final long inFlightWriteWaitMs) {
+        AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", dataSet, id + "_META",
+                30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
+        config.setInFlightWriteWaitMs(inFlightWriteWaitMs);
+        return Magazine.<String>builder()
+                .magazineIdentifier(id)
+                .baseMagazineStorage(buildStorage(config, String.class, false,
+                        "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL, aerospikeClient))
+                .build();
+    }
+
+    /** Fails every put carrying the given bin; the rest go to the real client. */
+    private IAerospikeClient failingPuts(final String binName) {
+        return withPutHook((key, bins, real) -> {
+            if (binName.equals(bins[0].name)) {
+                throw new AerospikeException(ResultCode.SERVER_ERROR);
+            }
+            real.run();
+        });
+    }
+
+    private Magazine<String> magazineOn(final IAerospikeClient client, final String id) {
+        AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", id + "_DATA", id + "_META",
+                30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
+        return Magazine.<String>builder()
+                .magazineIdentifier(id)
+                .baseMagazineStorage(buildStorage(config, String.class, false,
+                        "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL, client))
+                .build();
     }
 }

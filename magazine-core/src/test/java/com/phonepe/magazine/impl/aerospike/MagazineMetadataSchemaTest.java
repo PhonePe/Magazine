@@ -20,9 +20,14 @@ import com.aerospike.client.Bin;
 import com.aerospike.client.Key;
 import com.aerospike.client.Record;
 import com.phonepe.magazine.Magazine;
+import com.phonepe.magazine.entity.MagazineContext;
+import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
+import com.phonepe.magazine.entity.MetadataMode;
 import com.phonepe.magazine.exception.ErrorCode;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,7 +37,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * magazine written by an older version is opened by this one.
  */
 class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
-
     @Test
     void shardConfigurationHasFiveYearRetention() {
         // Initialised here rather than relied on from a shared fixture: this used to assert against
@@ -170,5 +174,61 @@ class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
                 .magazineIdentifier(magazineIdentifier)
                 .baseMagazineStorage(buildMagazineStorage(String.class, false))
                 .build());
+    }
+
+    @Test
+    void pointersOnlyMagazineSkipsCounterWrites() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        AerospikeStorage<String> storage = pointersOnlyStorage("POINTERS_ONLY_DATA", "POINTERS_ONLY_META", registry);
+        MagazineContext context = storage.initialize("POINTERS_ONLY_MAGAZINE");
+        assertFalse(context.usesCounters());
+
+        assertTrue(storage.load(context, "FIRST"));
+        assertTrue(storage.load(context, "SECOND"));
+        assertEquals("FIRST", storage.fire(context).getData());
+        assertTrue(storage.reload(context, "FIRST"));
+
+        for (String counterOp : new String[]{"increment_load_counter", "increment_fire_counter",
+                "decrement_fire_counter"}) {
+            assertEquals(0.0, counterValue(registry, "magazine.aerospike.calls", "operation", counterOp), counterOp);
+        }
+        Record metadata = aerospikeClient.get(aerospikeClient.getReadPolicyDefault(),
+                new Key("NAMESPACE", "FARM_ID_POINTERS_ONLY_META", "POINTERS_ONLY_MAGAZINE_METADATA"));
+        assertFalse(metadata.bins.containsKey(AerospikeConstants.LOAD_COUNTER));
+        assertFalse(metadata.bins.containsKey(AerospikeConstants.FIRE_COUNTER));
+
+        MagazineContext reopened = pointersOnlyStorage("POINTERS_ONLY_DATA", "POINTERS_ONLY_META", registry)
+                .initialize("POINTERS_ONLY_MAGAZINE");
+        assertFalse(reopened.usesCounters());
+
+        MetaData metaData = collectMetaData(storage.getMetaData(context));
+        assertEquals(3, metaData.getLoadPointer());
+        assertEquals(1, metaData.getFirePointer());
+        assertEquals(3, metaData.getLoadCounter());
+        assertEquals(1, metaData.getFireCounter());
+
+        assertEquals("SECOND", storage.fire(context).getData());
+        assertEquals("FIRST", storage.fire(context).getData());
+        assertMagazineError(ErrorCode.NOTHING_TO_FIRE, () -> storage.fire(context));
+    }
+
+    @Test
+    void existingMagazineKeepsItsModeWhateverTheConfig() {
+        buildMagazineStorage(String.class, false).initialize("MODE_IS_PERSISTED_MAGAZINE");
+        AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", "DATA_SET", "META_SET",
+                30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 16);
+        config.setSettings(MagazineSettings.builder().metadataMode(MetadataMode.POINTERS_ONLY).build());
+        MagazineContext reopened = buildStorage(config, String.class, false, "FARM_ID", "CLIENT_ID",
+                MagazineScope.LOCAL, aerospikeClient).initialize("MODE_IS_PERSISTED_MAGAZINE");
+        assertTrue(reopened.usesCounters());
+    }
+
+    private AerospikeStorage<String> pointersOnlyStorage(final String dataSet, final String metaSet,
+            final SimpleMeterRegistry registry) {
+        AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", dataSet, metaSet,
+                30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
+        config.setSettings(MagazineSettings.builder().metadataMode(MetadataMode.POINTERS_ONLY).build());
+        return buildStorage(config, String.class, false, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL,
+                aerospikeClient, registry);
     }
 }

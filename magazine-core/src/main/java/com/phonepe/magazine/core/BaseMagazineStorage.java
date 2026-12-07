@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Objects;
 import java.util.Set;
 import lombok.EqualsAndHashCode;
@@ -116,6 +117,18 @@ public abstract class BaseMagazineStorage<T> {
      * @return The MagazineData containing the fired data.
      */
     public abstract MagazineData<T> fire(final MagazineContext context);
+
+    /**
+     * Number of shards fire() currently considers to hold data, from this process's active-shard
+     * cache. No storage call: the value may be up to one refresh interval stale, and shards fire()
+     * found drained since the last refresh are already excluded. Meant for pacing consumers - for
+     * example, poll more slowly when few fire shards remain, since every consumer then claims on
+     * the same few records. It is not a depth: use getMetaData() for counts.
+     *
+     * @param context The magazine operation context.
+     * @return the active fire shard count, or empty when nothing is cached for this magazine.
+     */
+    public abstract OptionalInt activeFireShardCount(final MagazineContext context);
 
     /**
      * Retrieve metadata of the specified magazine i.e the number of loaded or fired, pointers and counters.

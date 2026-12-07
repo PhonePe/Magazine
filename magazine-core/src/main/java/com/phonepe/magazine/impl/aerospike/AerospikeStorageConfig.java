@@ -16,6 +16,7 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -61,6 +62,9 @@ public class AerospikeStorageConfig {
      */
     @Builder.Default
     private int activeShardRefreshSeconds = AerospikeConstants.DEFAULT_REFRESH;
+    /** Each refresh is spread uniformly over refresh ± this percent. 0..100. */
+    @Builder.Default
+    private int activeShardRefreshJitterPercent = AerospikeConstants.DEFAULT_REFRESH_JITTER_PERCENT;
     /**
      * How many consecutive pointer holes fire() skips before giving up. A hole is a slot whose
      * pointer was allocated but whose data write failed. Exhausting it yields
@@ -69,6 +73,13 @@ public class AerospikeStorageConfig {
      */
     @Builder.Default
     private int maxFireHoleSkips = AerospikeConstants.MAX_FIRE_HOLE_SKIPS;
+    /**
+     * How long fire() waits for a claimed slot that has neither data nor a hole marker, i.e. whose
+     * load may still be writing. Should exceed the longest a load's data write can take (client
+     * timeout x retry attempts); only a loader that died mid-load costs the full wait. At least 10 ms.
+     */
+    @Builder.Default
+    private long inFlightWriteWaitMs = AerospikeConstants.IN_FLIGHT_WRITE_WAIT_MS;
     /**
      * Whether to record metrics. Meters go to the {@code meterRegistry} on the storage builder, or
      * to Micrometer's global registry when none was given - so the common case needs no wiring.
@@ -98,6 +109,10 @@ public class AerospikeStorageConfig {
      */
     @Builder.Default
     private int fireHistoryEntries = AerospikeConstants.DEFAULT_FIRE_HISTORY_ENTRIES;
+    @Builder.Default
+    private MagazineSettings settings = new MagazineSettings();
+    @Builder.Default
+    private AerospikeRetryConfig retry = new AerospikeRetryConfig();
 
     public long fireHistoryWindowMillis() {
         return fireHistoryWindowSeconds * 1_000L;

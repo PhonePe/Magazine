@@ -19,14 +19,18 @@ package com.phonepe.magazine.impl.aerospike.common;
 import com.aerospike.client.AerospikeException;
 import com.phonepe.magazine.exception.MagazineException;
 import com.phonepe.magazine.exception.MagazineExceptions;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Bounded retry for transient Aerospike failures.
  * <p>
- * Retries {@link AerospikeException} only. It must never wrap a non-idempotent operation such as
- * the fire-pointer claim, where a retry after a timeout could double-advance the pointer.
+ * Retries {@link AerospikeException}s with a configured result code only, with capped exponential backoff and full
+ * jitter so callers that failed together do not retry together onto the same record. It must never
+ * wrap a non-idempotent operation such as the fire-pointer claim, where a retry after a timeout
+ * could double-advance the pointer.
  * <p>
  * Hand-rolled rather than delegating to a retry library because this sits on every round trip: a
  * first-attempt success costs a loop entry and nothing else. It also keeps Guava off the graph.
@@ -37,15 +41,18 @@ public final class AerospikeRetryer {
     private static final String NOT_RETRYABLE = "Aerospike operation failed.";
 
     private final int maxAttempts;
-    private final long delayMillis;
+    private final long baseDelayMillis;
+    private final long maxDelayMillis;
+    private final Set<Integer> retryableResultCodes;
 
-    public AerospikeRetryer() {
-        this(AerospikeConstants.MAX_RETRIES, AerospikeConstants.AEROSPIKE_RETRY_DELAY_MS);
-    }
-
-    public AerospikeRetryer(final int maxAttempts, final long delayMillis) {
+    public AerospikeRetryer(final int maxAttempts,
+            final long baseDelayMillis,
+            final long maxDelayMillis,
+            final Set<Integer> retryableResultCodes) {
         this.maxAttempts = maxAttempts;
-        this.delayMillis = delayMillis;
+        this.baseDelayMillis = baseDelayMillis;
+        this.maxDelayMillis = maxDelayMillis;
+        this.retryableResultCodes = Set.copyOf(retryableResultCodes);
     }
 
     /**
@@ -60,6 +67,9 @@ public final class AerospikeRetryer {
             try {
                 return callable.call();
             } catch (AerospikeException e) {
+                if (!retryableResultCodes.contains(e.getResultCode())) {
+                    throw MagazineExceptions.retriesExhausted(NOT_RETRYABLE, e);
+                }
                 lastFailure = e;
             } catch (MagazineException e) {
                 throw e;
@@ -67,15 +77,20 @@ public final class AerospikeRetryer {
                 throw MagazineExceptions.connectionError(NOT_RETRYABLE, e);
             }
             if (attempt < maxAttempts) {
-                sleep();
+                sleep(delayBefore(attempt));
             }
         }
         throw MagazineExceptions.retriesExhausted(EXHAUSTED.formatted(maxAttempts), lastFailure);
     }
 
-    private void sleep() {
+    long delayBefore(final int failedAttempt) {
+        final long capped = Math.min(maxDelayMillis, baseDelayMillis << Math.min(failedAttempt - 1, 20));
+        return ThreadLocalRandom.current().nextLong(capped + 1);
+    }
+
+    private static void sleep(final long millis) {
         try {
-            TimeUnit.MILLISECONDS.sleep(delayMillis);
+            TimeUnit.MILLISECONDS.sleep(millis);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw MagazineExceptions.retriesExhausted("Interrupted while retrying.", e);

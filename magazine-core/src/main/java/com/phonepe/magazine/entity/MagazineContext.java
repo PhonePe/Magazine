@@ -43,6 +43,7 @@ public final class MagazineContext {
     private final String magazineIdentifier;
     private final int storageSchemaVersion;
     private final int shards;
+    private final MagazineSettings settings;
 
     /**
      * Precomputed {@code SHARD_<n>} key fragments, indexed by shard number. Derived purely from
@@ -54,7 +55,8 @@ public final class MagazineContext {
 
     public MagazineContext(final String magazineIdentifier,
             final int storageSchemaVersion,
-            final int shards) {
+            final int shards,
+            final MagazineSettings settings) {
         if (Objects.isNull(magazineIdentifier) || magazineIdentifier.isBlank()) {
             throw MagazineExceptions.invalidConfiguration("Magazine identifier is required.");
         }
@@ -64,12 +66,17 @@ public final class MagazineContext {
         this.magazineIdentifier = magazineIdentifier;
         this.storageSchemaVersion = storageSchemaVersion;
         this.shards = shards;
+        this.settings = Objects.requireNonNull(settings, "Magazine settings are required.");
         this.shardIds = createShardIds(shards);
     }
 
     /**
      * @return true when this magazine is unsharded, in which case keys carry no shard fragment.
      */
+    public boolean usesCounters() {
+        return settings.getMetadataMode() == MetadataMode.POINTERS_AND_COUNTERS;
+    }
+
     public boolean isUnsharded() {
         return shards <= 1;
     }

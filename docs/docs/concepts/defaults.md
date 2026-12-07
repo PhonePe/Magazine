@@ -11,8 +11,11 @@
 | `metaDataTtl` | `5184000` (60 days) | Must be **greater than** `recordTtl`. |
 | `shards` | `8` | Creation default only — see below. |
 | `allowShardIncrease` | `false` | Must be set to widen an existing magazine. |
-| `activeShardRefreshSeconds` | `5` | Primary lever on steady-state read load. |
+| `activeShardRefreshSeconds` | `8` | Primary lever on steady-state read load. |
+| `activeShardRefreshJitterPercent` | `50` | Each refresh lands uniformly within refresh ± this percent, so instances don't refresh in step. 0..100. |
 | `maxFireHoleSkips` | `512` | Bounds `fire()`; exhausting it raises `RETRIES_EXHAUSTED`. |
+| `settings.metadataMode` | `POINTERS_AND_COUNTERS` | `POINTERS_ONLY` skips counters. Creation-time only, persisted with the magazine (map bin `SETTINGS` on its shard configuration). In `POINTERS_ONLY`, load/fire counters are neither written nor stored; `getMetaData` reports counters equal to the pointers. An existing magazine keeps its mode. |
+| `inFlightWriteWaitMs` | `1000` | How long `fire()` waits on a claimed slot with neither data nor a hole marker (its load may still be writing). Set above the longest a load's data write can take. Minimum `10`. |
 | `metricsEnabled` | `true` | Publishes to Micrometer's global registry unless a `meterRegistry` is set on the builder. |
 | `fireHistoryEnabled` | `false` | Records delivery-time checkpoints, which `firePointerBefore` reads. Off by default: the checkpoint map rides the pointer record. |
 | `fireHistoryWindowSeconds` | `300` | Seconds per checkpoint, and so the resolution of every `firePointerBefore` answer. Background writes are spread over the first half of each window; not configurable. |
@@ -41,6 +44,16 @@ differing shard counts.
 
 Boot never rewrites persisted shard state unless you explicitly opt in.
 
+### Contention at the tail of a magazine
+
+As a magazine drains, fewer shards stay active, and every consumer claims on the same one or two
+metadata records. With many consumer processes that shows up as `KEY_BUSY` and drained claims at the
+end of every run. Magazine does not throttle this itself: answering `NOTHING_TO_FIRE` while data
+exists would make callers that treat it as "empty" stop early. Pace consumption on the caller's
+side instead - fewer consumers per magazine, a longer poll interval, or backing off on `KEY_BUSY`.
+`Magazine.activeFireShardCount()` returns how many shards fire() currently considers active, from
+the process-local cache with no storage call; poll more slowly when it is low.
+
 ### Choosing `shards` and `activeShardRefreshSeconds`
 
 Shards spread records across Aerospike partitions and stop any single metadata record becoming a
@@ -54,7 +67,7 @@ discovery load ≈ magazines × shards ÷ activeShardRefreshSeconds   key reads/
 ```
 
 That cost is paid only while a magazine is being consumed; idle magazines refresh nothing. The
-default of 8 shards at 5 seconds is ~1.6 key reads/sec per active magazine. Raise `shards` if a
+default of 8 shards at 8 seconds is ~1 key read/sec per active magazine. Raise `shards` if a
 metadata record becomes hot; raise `activeShardRefreshSeconds` to cut discovery load.
 
 ## Internal constants
@@ -63,11 +76,13 @@ Not user-configurable. Defined in `com.phonepe.magazine.impl.aerospike.common.Ae
 
 | Constant | Value | Purpose |
 |---|---|---|
-| `MAX_RETRIES` | `5` | Attempts per storage call for retryable failures. |
-| `AEROSPIKE_RETRY_DELAY_MS` | `10` | Fixed delay between those attempts. |
+| `MAX_RETRIES` | `3` | Default for `retry.maxAttempts`: attempts per storage call. Only transient failures (timeout, `KEY_BUSY`, overload, partition unavailable, node not reachable) are retried. |
+| `RETRY_BASE_DELAY_MS` | `20` | Default for `retry.baseDelayMs`. Backoff doubles per retry, with full jitter. |
+| `RETRY_MAX_DELAY_MS` | `200` | Default for `retry.maxDelayMs`: backoff cap. |
+| `RETRYABLE_RESULT_CODES` | `9, 14, 18, 11, -8, -7` | Default for `retry.retryableResultCodes`. |
 | `MAX_FIRE_HOLE_SKIPS` | `512` | Default for `maxFireHoleSkips`. |
 | `DEFAULT_SHARDS` | `8` | Default for `shards`. |
-| `DEFAULT_REFRESH` | `5` | Default for `activeShardRefreshSeconds`. |
+| `DEFAULT_REFRESH` | `8` | Default for `activeShardRefreshSeconds`. |
 | `DEFAULT_FIRE_HISTORY_WINDOW_SECONDS` | `300` | Default for `fireHistoryWindowSeconds`. |
 | `DEFAULT_FIRE_HISTORY_ENTRIES` | `32` | Default for `fireHistoryEntries`. |
 | `DEFAULT_MAX_ELEMENTS` | `1024` | Active-shard cache capacity, in magazines. |

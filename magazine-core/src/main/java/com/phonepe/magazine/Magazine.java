@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Objects;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -114,6 +115,20 @@ public class Magazine<T> {
      */
     public void deleteAll(final Collection<MagazineData<T>> magazineData) {
         baseMagazineStorage.deleteAll(context, magazineData);
+    }
+
+    /**
+     * Number of shards fire() currently considers to hold data, from this process's active-shard
+     * cache. No storage call: the value may be up to one refresh interval stale, and shards fire()
+     * found drained since the last refresh are already excluded. Meant for pacing consumers - for
+     * example, poll more slowly when few fire shards remain, since every consumer then claims on
+     * the same few records. It is not a depth: use getMetaData() for counts.
+     *
+     * @return the active fire shard count, or empty when this process has not fired from the
+     *         magazine yet (nothing cached).
+     */
+    public OptionalInt activeFireShardCount() {
+        return baseMagazineStorage.activeFireShardCount(context);
     }
 
     /**
