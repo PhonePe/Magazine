@@ -19,6 +19,7 @@ package com.phonepe.magazine.entity;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 
@@ -32,5 +33,7 @@ public class MagazineData<T> {
     private long firePointer;
     private Integer shard;
     private String magazineIdentifier;
-
+    /** Null when the message was loaded without attributes. */
+    @EqualsAndHashCode.Exclude
+    private MagazineAttributes attributes;
 }

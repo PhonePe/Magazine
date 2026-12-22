@@ -276,8 +276,8 @@ class MagazineResourceTest {
     void peeksWithoutReadingOrChangingMetadata() {
         final Map<Integer, Set<Long>> pointers = Map.of(0, Set.of(1L, 2L));
         when(magazine.peek(pointers)).thenReturn(Set.of(
-                new MagazineData<>("second", 2, 0, "jobs"),
-                new MagazineData<>("first", 1, 0, "jobs")));
+                new MagazineData<>("second", 2, 0, "jobs", null),
+                new MagazineData<>("first", 1, 0, "jobs", null)));
 
         final PeekResponse response = resources.target("/magazine/v1/magazines/jobs/peek")
                 .request()
@@ -327,7 +327,7 @@ class MagazineResourceTest {
         when(unsharded.getShards()).thenReturn(1);
         final Map<Integer, Set<Long>> normalized = Collections.singletonMap(null, Set.of(1L));
         when(unsharded.peek(normalized)).thenReturn(Set.of(
-                new MagazineData<>("payload", 1, null, "single")));
+                new MagazineData<>("payload", 1, null, "single", null)));
         final MagazineManager unshardedManager = mock(MagazineManager.class);
         when(unshardedManager.getMagazineMap()).thenReturn(Map.of("single", unsharded));
         final MagazineService unshardedService = new MagazineService(unshardedManager, new ObjectMapper());
@@ -386,7 +386,7 @@ class MagazineResourceTest {
         final Magazine<Object> opaque = mock(Magazine.class);
         when(opaque.getMagazineIdentifier()).thenReturn("jobs");
         when(opaque.getShards()).thenReturn(4);
-        when(opaque.peek(pointers)).thenReturn(Set.of(new MagazineData<>(hostile, 1, 0, "jobs")));
+        when(opaque.peek(pointers)).thenReturn(Set.of(new MagazineData<>(hostile, 1, 0, "jobs", null)));
         when(manager.getMagazineMap()).thenReturn(Map.of("jobs", opaque));
         final ObjectMapper strict = new ObjectMapper();
         strict.configure(com.fasterxml.jackson.databind.SerializationFeature.FAIL_ON_EMPTY_BEANS, true);

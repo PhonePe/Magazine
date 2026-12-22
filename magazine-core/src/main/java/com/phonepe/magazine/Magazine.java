@@ -19,6 +19,7 @@ package com.phonepe.magazine;
 import com.phonepe.magazine.core.BaseMagazineStorage;
 import com.phonepe.magazine.entity.FireCheckpoint;
 import com.phonepe.magazine.entity.MagazineContext;
+import com.phonepe.magazine.entity.MagazineAttributes;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.exception.MagazineExceptions;
@@ -67,7 +68,12 @@ public class Magazine<T> {
      * @return True if the data was successfully loaded, false otherwise.
      */
     public boolean load(final T data) {
-        return baseMagazineStorage.load(context, data);
+        return load(data, null);
+    }
+
+    /** Loads data with attributes stored alongside it and returned by {@link #fire()} and {@link #peek}. */
+    public boolean load(final T data, final MagazineAttributes attributes) {
+        return baseMagazineStorage.load(context, data, attributes);
     }
 
     /**
@@ -78,7 +84,12 @@ public class Magazine<T> {
      * @return True if the data was successfully reloaded, false otherwise.
      */
     public boolean reload(final T data) {
-        return baseMagazineStorage.reload(context, data);
+        return reload(data, null);
+    }
+
+    /** Reloads data with attributes; see {@link #reload(Object)}. */
+    public boolean reload(final T data, final MagazineAttributes attributes) {
+        return baseMagazineStorage.reload(context, data, attributes);
     }
 
     /**

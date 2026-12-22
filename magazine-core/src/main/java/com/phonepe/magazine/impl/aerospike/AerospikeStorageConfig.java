@@ -89,6 +89,9 @@ public class AerospikeStorageConfig {
      */
     @Builder.Default
     private boolean metricsEnabled = true;
+    /** Deletes leave tombstones. Enterprise Edition only: set false on Community Edition. */
+    @Builder.Default
+    private boolean durableDelete = true;
     /**
      * Whether to record delivery-time checkpoints, which is what {@code firePointerBefore} reads.
      * Off by default: the checkpoint map rides the pointer record, and every claim rewrites that

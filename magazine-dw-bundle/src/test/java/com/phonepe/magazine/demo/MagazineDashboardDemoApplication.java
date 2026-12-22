@@ -84,9 +84,9 @@ public final class MagazineDashboardDemoApplication extends Application<Magazine
                         "SHARD_0", new MetaData(12, 32, 12, 36),
                         "SHARD_1", new MetaData(8, 27, 9, 31)),
                 Set.of(
-                        new MagazineData<>("welcome-email:user-1042", 35, 0, "email-jobs"),
-                        new MagazineData<>("receipt-email:order-8821", 36, 0, "email-jobs"),
-                        new MagazineData<>("password-reset:user-991", 31, 1, "email-jobs")),
+                        new MagazineData<>("welcome-email:user-1042", 35, 0, "email-jobs", null),
+                        new MagazineData<>("receipt-email:order-8821", 36, 0, "email-jobs", null),
+                        new MagazineData<>("password-reset:user-991", 31, 1, "email-jobs", null)),
                 // SHARD_1 only starts recording partway through, as a shard does when it is first
                 // loaded to, so the oldest windows show one shard reporting rather than two.
                 Map.of(
@@ -98,9 +98,9 @@ public final class MagazineDashboardDemoApplication extends Application<Magazine
                         "SHARD_0", new MetaData(41, 48, 43, 51),
                         "SHARD_1", new MetaData(38, 44, 39, 47)),
                 Set.of(
-                        new MagazineData<>("payment:PAY-202601", 50, 0, "payment-retries"),
-                        new MagazineData<>("payment:PAY-202602", 51, 0, "payment-retries"),
-                        new MagazineData<>("payment:PAY-202603", 47, 1, "payment-retries")),
+                        new MagazineData<>("payment:PAY-202601", 50, 0, "payment-retries", null),
+                        new MagazineData<>("payment:PAY-202602", 51, 0, "payment-retries", null),
+                        new MagazineData<>("payment:PAY-202603", 47, 1, "payment-retries", null)),
                 // Fire history left off, so the dashboard shows the disabled state rather than an error.
                 null);
         magazineBundle.getMagazineManager().replaceAll(java.util.List.of(emailJobs, paymentRetries));

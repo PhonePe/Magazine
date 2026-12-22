@@ -17,6 +17,7 @@
 package com.phonepe.magazine.core;
 
 import com.phonepe.magazine.entity.FireCheckpoint;
+import com.phonepe.magazine.entity.MagazineAttributes;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
@@ -45,6 +46,9 @@ import lombok.Getter;
 @Getter
 @EqualsAndHashCode
 public abstract class BaseMagazineStorage<T> {
+
+    /** Never-expiring TTL. A never-expiring record TTL requires a never-expiring metadata TTL. */
+    public static final int NEVER_EXPIRE = -1;
 
     private final StorageType type;
     private final int recordTtl;
@@ -90,11 +94,13 @@ public abstract class BaseMagazineStorage<T> {
      *
      * @param context The magazine operation context.
      * @param data The data to be loaded.
+     * @param attributes Stored alongside the data; may be null.
      * @return True if the data was successfully loaded, false otherwise.
      */
     public abstract boolean load(
             final MagazineContext context,
-            final T data
+            final T data,
+            final MagazineAttributes attributes
     );
 
     /**
@@ -103,11 +109,13 @@ public abstract class BaseMagazineStorage<T> {
      *
      * @param context The magazine operation context.
      * @param data The data to be reloaded.
+     * @param attributes Stored alongside the data; may be null.
      * @return True if the data was successfully reloaded, false otherwise.
      */
     public abstract boolean reload(
             final MagazineContext context,
-            final T data
+            final T data,
+            final MagazineAttributes attributes
     );
 
     /**
@@ -201,14 +209,15 @@ public abstract class BaseMagazineStorage<T> {
         if (Objects.isNull(type)) {
             throw MagazineExceptions.invalidConfiguration("Storage type is required.");
         }
-        if (recordTtl <= 0) {
-            throw MagazineExceptions.invalidConfiguration("Record TTL must be positive.");
+        if (recordTtl <= 0 && recordTtl != NEVER_EXPIRE) {
+            throw MagazineExceptions.invalidConfiguration("Record TTL must be positive, or -1 to never expire.");
         }
         // Metadata must outlive data: fire() reads the metadata record to locate the next data
         // record, so metadata expiring first would make live data unreachable and indistinguishable
         // from an uninitialised magazine.
-        if (metaDataTtl <= recordTtl) {
-            throw MagazineExceptions.invalidConfiguration("Metadata TTL must be greater than record TTL.");
+        if (metaDataTtl != NEVER_EXPIRE && (recordTtl == NEVER_EXPIRE || metaDataTtl <= recordTtl)) {
+            throw MagazineExceptions.invalidConfiguration(
+                    "Metadata TTL must be greater than record TTL, or -1 to never expire.");
         }
         if (Objects.isNull(farmId) || farmId.isBlank()) {
             throw MagazineExceptions.invalidConfiguration("Farm ID is required.");

@@ -18,6 +18,7 @@ package com.phonepe.magazine;
 
 import com.phonepe.magazine.core.BaseMagazineStorage;
 import com.phonepe.magazine.entity.FireCheckpoint;
+import com.phonepe.magazine.entity.MagazineAttributes;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
@@ -225,12 +226,14 @@ class MagazineManagerTest {
         }
 
         @Override
-        public boolean load(final MagazineContext context, final String data) {
+        public boolean load(final MagazineContext context, final String data,
+                final MagazineAttributes attributes) {
             return true;
         }
 
         @Override
-        public boolean reload(final MagazineContext context, final String data) {
+        public boolean reload(final MagazineContext context, final String data,
+                final MagazineAttributes attributes) {
             return true;
         }
 

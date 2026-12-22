@@ -64,7 +64,7 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
         DeDupeGuard<String> guard = DeDupeGuard.aerospike(aerospikeClient,
                 new AerospikeRetryer(3, 20, 200, AerospikeConstants.RETRYABLE_RESULT_CODES), new MagazineMetrics(registry), "NAMESPACE",
                 AerospikeNaming.resolveSetName(AerospikeNaming.deDuperSetName("CLIENT_ID"), "FARM_ID", MagazineScope.LOCAL),
-                30 * 24 * 60 * 60);
+                30 * 24 * 60 * 60, true);
 
         // First claim wins, but is abandoned without confirmation - as a failed load would.
         try (DeDupeGuard.Handle abandoned = guard.claim("WITHDRAWN_CLAIM_MAGAZINE", "PAYLOAD")) {
@@ -135,6 +135,6 @@ class MagazineDeDupeTest extends AerospikeMagazineTestBase {
         return DeDupeGuard.aerospike(client, new AerospikeRetryer(3, 0, 0, AerospikeConstants.RETRYABLE_RESULT_CODES),
                 new MagazineMetrics(new SimpleMeterRegistry()), "NAMESPACE",
                 AerospikeNaming.resolveSetName(AerospikeNaming.deDuperSetName("CLIENT_ID"), "FARM_ID", MagazineScope.LOCAL),
-                30 * 24 * 60 * 60);
+                30 * 24 * 60 * 60, true);
     }
 }

@@ -183,10 +183,10 @@ class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
         MagazineContext context = storage.initialize("POINTERS_ONLY_MAGAZINE");
         assertFalse(context.usesCounters());
 
-        assertTrue(storage.load(context, "FIRST"));
-        assertTrue(storage.load(context, "SECOND"));
+        assertTrue(storage.load(context, "FIRST", null));
+        assertTrue(storage.load(context, "SECOND", null));
         assertEquals("FIRST", storage.fire(context).getData());
-        assertTrue(storage.reload(context, "FIRST"));
+        assertTrue(storage.reload(context, "FIRST", null));
 
         for (String counterOp : new String[]{"increment_load_counter", "increment_fire_counter",
                 "decrement_fire_counter"}) {

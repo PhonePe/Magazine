@@ -49,7 +49,7 @@ class MagazineMetricsTest extends AerospikeMagazineTestBase {
                 registry);
         MagazineContext context = storage.initialize("ROUND_TRIP_MAGAZINE");
 
-        assertTrue(storage.load(context, "PAYLOAD"));
+        assertTrue(storage.load(context, "PAYLOAD", null));
         // allocate the pointer, write the payload, publish the counter
         assertEquals(1.0, counterValue(registry, "magazine.aerospike.calls",
                 "operation", "increment_load_pointer"));
@@ -81,7 +81,7 @@ class MagazineMetricsTest extends AerospikeMagazineTestBase {
         MagazineContext context = storage.initialize("BATCH_DELETE_ROUND_TRIP_MAGAZINE");
         List<MagazineData<String>> fired = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            assertTrue(storage.load(context, "PAYLOAD" + i));
+            assertTrue(storage.load(context, "PAYLOAD" + i, null));
         }
         for (int i = 0; i < 5; i++) {
             fired.add(storage.fire(context));
@@ -108,7 +108,7 @@ class MagazineMetricsTest extends AerospikeMagazineTestBase {
                 String.class, false, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL, aerospikeClient,
                 registry);
         MagazineContext context = storage.initialize("SINGLE_BATCH_ROUND_TRIP_MAGAZINE");
-        assertTrue(storage.load(context, "PAYLOAD"));
+        assertTrue(storage.load(context, "PAYLOAD", null));
 
         storage.deleteAll(context, List.of(storage.fire(context)));
 
@@ -129,7 +129,7 @@ class MagazineMetricsTest extends AerospikeMagazineTestBase {
                 aerospikeClient, registry);
         MagazineContext context = storage.initialize("METRICS_DISABLED_MAGAZINE");
 
-        assertTrue(storage.load(context, "PAYLOAD"));
+        assertTrue(storage.load(context, "PAYLOAD", null));
 
         assertEquals(0.0, counterValue(registry, "magazine.aerospike.calls", "operation", "write_data"));
         assertTrue(registry.getMeters().isEmpty(), "disabled metrics must register no meters");
@@ -149,7 +149,7 @@ class MagazineMetricsTest extends AerospikeMagazineTestBase {
                 registry);
         MagazineContext context = storage.initialize("LAZY_METERS_MAGAZINE");
 
-        assertTrue(storage.load(context, "PAYLOAD"));
+        assertTrue(storage.load(context, "PAYLOAD", null));
 
         assertEquals(1.0, counterValue(registry, "magazine.aerospike.calls", "operation", "write_data"));
         assertTrue(registry.find("magazine.aerospike.calls").tag("operation", "claim_fire_pointer")
