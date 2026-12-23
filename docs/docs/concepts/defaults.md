@@ -7,8 +7,9 @@
 | `namespace` | — | Required. |
 | `dataSetName` | — | Required. Prefixed with the farm ID for `LOCAL` scope. |
 | `metaSetName` | — | Required. Prefixed with the farm ID for `LOCAL` scope. |
-| `recordTtl` | `2592000` (30 days) | Must be positive. |
-| `metaDataTtl` | `5184000` (60 days) | Must be **greater than** `recordTtl`. |
+| `recordTtl` | `2592000` (30 days) | Positive, or `-1` (never expire; requires `metaDataTtl = -1`). |
+| `metaDataTtl` | `5184000` (60 days) | **Greater than** `recordTtl`, or `-1` (never expire). |
+| `durableDelete` | `true` | Deletes leave tombstones (survive cold restarts, replicate over XDR). **Enterprise Edition only: set `false` on Community Edition**, which rejects durable deletes. |
 | `shards` | `8` | Creation default only — see below. |
 | `allowShardIncrease` | `false` | Must be set to widen an existing magazine. |
 | `activeShardRefreshSeconds` | `8` | Primary lever on steady-state read load. |
@@ -25,7 +26,8 @@
 
 Enforced at construction. `fire()` reads the metadata record to locate the next data record, so
 metadata expiring first would make live data unreachable and indistinguishable from an
-uninitialised magazine.
+uninitialised magazine. `-1` (never expire) is allowed for metadata, and for records only when
+metadata is also `-1`.
 
 ### `shards` is a creation default, not a setting
 

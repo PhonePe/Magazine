@@ -55,14 +55,14 @@ Magazine 2.0 is a **breaking release**: the library JAR moves from `com.phonepe:
 <dependency>
     <groupId>com.phonepe</groupId>
     <artifactId>magazine-core</artifactId>
-    <version>2.0.0</version>
+    <version>2.1.1</version>
 </dependency>
 ```
 
 **Gradle**
 
 ```groovy
-implementation 'com.phonepe:magazine-core:2.0.0'
+implementation 'com.phonepe:magazine-core:2.1.1'
 ```
 
 ### 2. Create a Magazine (Aerospike Backend)
