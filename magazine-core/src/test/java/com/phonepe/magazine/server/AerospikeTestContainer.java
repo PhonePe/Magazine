@@ -57,7 +57,7 @@ public final class AerospikeTestContainer {
 
     public static final String NAMESPACE = "NAMESPACE";
     private static final int SERVICE_PORT = 3000;
-    private static final String IMAGE = "aerospike/aerospike-server:6.1.0.7";
+    private static final String IMAGE = "aerospike/aerospike-server-enterprise:6.1.0.7";
 
     /**
      * Initialised on first access and never reassigned. Holder-class idiom, so the container starts

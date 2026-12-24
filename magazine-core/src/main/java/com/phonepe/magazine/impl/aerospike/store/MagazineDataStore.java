@@ -17,6 +17,7 @@
 package com.phonepe.magazine.impl.aerospike.store;
 
 import com.aerospike.client.BatchRead;
+import com.aerospike.client.AerospikeException;
 import com.aerospike.client.BatchRecord;
 import com.aerospike.client.BatchResults;
 import com.aerospike.client.Bin;
@@ -28,6 +29,7 @@ import com.aerospike.client.policy.BatchDeletePolicy;
 import com.aerospike.client.policy.BatchPolicy;
 import com.aerospike.client.policy.RecordExistsAction;
 import com.aerospike.client.policy.WritePolicy;
+import com.phonepe.magazine.entity.MagazineAttributes;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.exception.MagazineExceptions;
@@ -75,6 +77,7 @@ public final class MagazineDataStore<T> {
             final String namespace,
             final String dataSetName,
             final int recordTtl,
+            final boolean durableDelete,
             final Class<T> clazz) {
         this.client = client;
         this.retryerFactory = retryerFactory;
@@ -92,16 +95,23 @@ public final class MagazineDataStore<T> {
         this.deletePolicy = AerospikePolicies.writePolicy(client);
         this.batchPolicy = AerospikePolicies.batchPolicy(client);
         this.batchDeletePolicy = AerospikePolicies.batchDeletePolicy(client);
+        this.deletePolicy.durableDelete = durableDelete;
+        this.batchDeletePolicy.durableDelete = durableDelete;
     }
 
     public boolean write(final MagazineContext context,
             final Integer shard,
             final long pointer,
-            final T data) {
+            final T data,
+            final MagazineAttributes attributes) {
         final Key key = dataKey(context, shard, pointer);
+        final Bin[] bins = Objects.isNull(attributes) || attributes.isEmpty()
+                ? new Bin[]{new Bin(AerospikeConstants.DATA, data)}
+                : new Bin[]{new Bin(AerospikeConstants.DATA, data),
+                        new Bin(AerospikeConstants.ATTRIBUTES, attributes.toStorageMap())};
         return retryerFactory.call(() -> {
             metrics.aerospikeCall(context.getMagazineIdentifier(), StorageOperation.WRITE_DATA);
-            client.put(writePolicy, key, new Bin(AerospikeConstants.DATA, data));
+            client.put(writePolicy, key, bins);
             return true;
         });
     }
@@ -121,6 +131,10 @@ public final class MagazineDataStore<T> {
         } catch (Exception e) {
             log.warn("Could not mark hole {} in magazine {}", pointer, context.getMagazineIdentifier(), e);
         }
+    }
+
+    public static MagazineAttributes attributesOf(final Record dataRecord) {
+        return MagazineAttributes.fromStorageMap(dataRecord.getMap(AerospikeConstants.ATTRIBUTES));
     }
 
     /** A hole marker reads back as a record without the data bin. */
@@ -168,7 +182,7 @@ public final class MagazineDataStore<T> {
             if (result.resultCode != ResultCode.OK && result.resultCode != ResultCode.KEY_NOT_FOUND_ERROR) {
                 throw MagazineExceptions.connectionError(
                         String.format(ErrorMessage.ERROR_BATCH_DELETING_DATA, context.getMagazineIdentifier()),
-                        null);
+                        new AerospikeException(result.resultCode));
             }
         }
     }
@@ -208,7 +222,8 @@ public final class MagazineDataStore<T> {
                         clazz.cast(dataRecord.getValue(AerospikeConstants.DATA)),
                         request.pointer(),
                         request.shard(),
-                        context.getMagazineIdentifier()));
+                        context.getMagazineIdentifier(),
+                        attributesOf(dataRecord)));
             }
         }
         return peeked;

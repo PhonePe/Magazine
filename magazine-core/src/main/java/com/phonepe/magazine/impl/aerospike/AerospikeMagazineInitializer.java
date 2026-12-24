@@ -60,6 +60,7 @@ final class AerospikeMagazineInitializer {
     private final int configuredShards;
     private final boolean allowShardIncrease;
     private final MagazineSettings settings;
+    private final int shardConfigurationTtl;
 
     MagazineContext initialize(final String magazineIdentifier) {
         try {
@@ -79,7 +80,7 @@ final class AerospikeMagazineInitializer {
 
         if (Objects.isNull(shardConfiguration)) {
             final WritePolicy writePolicy = new WritePolicy(client.getWritePolicyDefault());
-            writePolicy.expiration = AerospikeConstants.SHARD_CONFIGURATION_TTL_SECONDS;
+            writePolicy.expiration = shardConfigurationTtl;
             writePolicy.recordExistsAction = RecordExistsAction.CREATE_ONLY;
             final InitializationResult result = retryerFactory
                     .call(() -> createOrRead(writePolicy, shardConfigurationKey));
@@ -206,7 +207,7 @@ final class AerospikeMagazineInitializer {
             writePolicy.failOnFilteredOut = true;
             writePolicy.filterExp = Exp.build(Exp.eq(
                     Exp.intBin(AerospikeConstants.SHARDS_BIN), Exp.val(expectedShards)));
-            writePolicy.expiration = AerospikeConstants.SHARD_CONFIGURATION_TTL_SECONDS;
+            writePolicy.expiration = shardConfigurationTtl;
             try {
                 return client.operate(writePolicy, key,
                         Operation.put(new Bin(AerospikeConstants.SHARDS_BIN, targetShards)),

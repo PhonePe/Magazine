@@ -29,8 +29,10 @@ Magazine<T> magazine = Magazine.<T>builder()
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `load(T data)` | `boolean` | Enqueue data. Returns `true` on success. |
+| `load(T data, MagazineAttributes attributes)` | `boolean` | Enqueue data with attributes stored alongside it; returned on `fire()` and `peek()`. `null` means none. |
 | `fire()` | `MagazineData<T>` | Dequeue and return the next item. **At-most-once** — see [Delivery Semantics](delivery-semantics.md). |
 | `reload(T data)` | `boolean` | Re-enqueue data (decrements fire counter, not increment load counter). |
+| `reload(T data, MagazineAttributes attributes)` | `boolean` | Re-enqueue with attributes (for example, an updated attempt count). |
 | `delete(MagazineData<T> magazineData)` | `void` | Delete a specific record from the backend. |
 | `deleteAll(Collection<MagazineData<T>> magazineData)` | `void` | Delete a batch of records |
 | `getMetaData()` | `Map<String, MetaData>` | Per-shard metadata (counters and pointers). |
@@ -99,8 +101,8 @@ There is no `shards` constructor parameter — shard count is a property of the 
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `initialize(String magazineIdentifier)` | `MagazineContext` | Resolve, creating if absent, the persisted configuration for a magazine. Called exactly once per `Magazine` instance at construction. Must reconcile requested configuration with persisted state and fail loudly on incompatible change. |
-| `load(MagazineContext context, T data)` | `boolean` | Persist data into the context's magazine. |
-| `reload(MagazineContext context, T data)` | `boolean` | Re-persist data (fire counter adjustment). |
+| `load(MagazineContext context, T data, MagazineAttributes attributes)` | `boolean` | Persist data, and attributes when non-null, into the context's magazine. |
+| `reload(MagazineContext context, T data, MagazineAttributes attributes)` | `boolean` | Re-persist data and attributes (fire counter adjustment). |
 | `fire(MagazineContext context)` | `MagazineData<T>` | Consume the next item from the context's magazine. |
 | `getMetaData(MagazineContext context)` | `Map<String, MetaData>` | Read per-shard metadata. |
 | `delete(MagazineContext context, MagazineData<T> magazineData)` | `void` | Delete a specific record. |
@@ -137,6 +139,32 @@ Envelope returned by `fire()` and `peek()`. A plain POJO — it carries no key-c
 | `firePointer` | `long` | The pointer position within the shard. |
 | `shard` | `Integer` | The shard index (nullable for unsharded magazines). |
 | `magazineIdentifier` | `String` | The magazine this data belongs to. |
+| `attributes` | `MagazineAttributes` | Attributes stored with the data, or `null` if it was loaded without any. |
+
+---
+
+## `MagazineAttributes`
+
+Typed metadata stored alongside a message. Immutable; build with `MagazineAttributes.builder()`
+or modify a copy with `toBuilder()`.
+
+```java
+MagazineAttributes attributes = MagazineAttributes.builder()
+        .putLong(2, attempt)              // int keys are the most compact
+        .putString("traceId", traceId)    // String keys are readable
+        .build();
+magazine.load(payload, attributes);
+
+MagazineData<String> fired = magazine.fire();
+Long attempt = fired.getAttributes().getLong(2);
+```
+
+| Rule | |
+|---|---|
+| Keys | `int` (≥ 0) or `String` (non-blank, ≤ 64 characters). `1` and `"1"` are different keys. |
+| Values | `long`, `String`, `byte[]`, `Map<String, String>` (`putLong` / `putString` / `putBytes` / `putStrings`). |
+| Reading | `getLong` / `getString` / `getBytes` / `getStrings` return `null` when absent and throw `IllegalStateException` for the wrong type; `typeOf(key)` reports the stored type. |
+| Limits | At most 32 entries. |
 
 ---
 

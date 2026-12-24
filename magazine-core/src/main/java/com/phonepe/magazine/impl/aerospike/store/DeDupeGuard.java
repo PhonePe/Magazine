@@ -78,8 +78,9 @@ public interface DeDupeGuard<T> {
             final MagazineMetrics metrics,
             final String namespace,
             final String deDuperSetName,
-            final int recordTtl) {
-        return new Aerospike<>(client, retryer, metrics, namespace, deDuperSetName, recordTtl);
+            final int recordTtl,
+            final boolean durableDelete) {
+        return new Aerospike<>(client, retryer, metrics, namespace, deDuperSetName, recordTtl, durableDelete);
     }
 
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -123,7 +124,8 @@ public interface DeDupeGuard<T> {
                 final MagazineMetrics metrics,
                 final String namespace,
                 final String deDuperSetName,
-                final int recordTtl) {
+                final int recordTtl,
+                final boolean durableDelete) {
             this.client = client;
             this.retryer = retryer;
             this.metrics = metrics;
@@ -135,6 +137,7 @@ public interface DeDupeGuard<T> {
             this.claimPolicy.expiration = recordTtl;
             this.claimPolicy.sendKey = false;
             this.withdrawPolicy = AerospikePolicies.writePolicy(client);
+            this.withdrawPolicy.durableDelete = durableDelete;
         }
 
         @Override

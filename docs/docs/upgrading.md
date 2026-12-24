@@ -127,6 +127,27 @@ classpath. Declare it directly if you depended on it transitively.
 
 ## Upgrading to 2.1
 
+### 2.1.1
+
+**Behaviour change: durable deletes are on by default.** `AerospikeStorageConfig.durableDelete`
+defaults to `true`. **Community Edition users must set `durableDelete(false)`**: CE rejects durable
+deletes, so every delete would fail. On Enterprise Edition, size storage for tombstones.
+
+API changes (only if you build these types yourself):
+
+- `BaseMagazineStorage.load` and `reload` take a third `MagazineAttributes` argument (may be `null`);
+  implementations must add it. `Magazine.load(T)` / `reload(T)` are unchanged for callers.
+- `MagazineData`'s all-args constructor takes a fifth `attributes` argument (pass `null`).
+
+New, opt-in:
+
+- **Attributes:** `Magazine.load(T, MagazineAttributes)` / `reload(T, MagazineAttributes)` store
+  typed metadata in an `attrs` bin, returned on `MagazineData.getAttributes()`. Older versions
+  ignore the bin.
+- **Never-expiring TTLs:** `metaDataTtl = -1`, and `recordTtl = -1` together with it
+  (`BaseMagazineStorage.NEVER_EXPIRE`).
+- Batch delete failures now carry the Aerospike result code as the cause.
+
 ### 2.1.0
 
 API changes (only if you build these types yourself):

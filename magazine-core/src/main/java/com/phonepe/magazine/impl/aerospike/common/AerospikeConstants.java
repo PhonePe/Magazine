@@ -35,6 +35,7 @@ public final class AerospikeConstants {
     // --- bins -------------------------------------------------------------------------------
     public static final String DATA = "data";
     public static final String HOLE = "hole";
+    public static final String ATTRIBUTES = "attrs";
     public static final String CLAIM_TOKEN = "t";
     public static final String LOAD_COUNTER = "LOAD_COUNTER";
     public static final String FIRE_COUNTER = "FIRE_COUNTER";
@@ -66,7 +67,7 @@ public final class AerospikeConstants {
 
     /** Bins to project on data reads - the payload is the only bin any caller consumes. */
     @Getter
-    private static final String[] dataBins = {DATA};
+    private static final String[] dataBins = {DATA, ATTRIBUTES};
 
     // --- key suffixes -----------------------------------------------------------------------
     public static final String KEY_DELIMITER = "_";

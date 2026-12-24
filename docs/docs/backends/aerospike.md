@@ -12,7 +12,8 @@ AerospikeStorageConfig config = AerospikeStorageConfig.builder()
         .metaSetName("magazine_meta")
         .shards(8)                          // creation default only
         .recordTtl(30 * 24 * 60 * 60)       // 30 days
-        .metaDataTtl(2 * 30 * 24 * 60 * 60) // 60 days, must exceed recordTtl
+        .metaDataTtl(2 * 30 * 24 * 60 * 60) // 60 days, must exceed recordTtl (or -1: never expire)
+        .durableDelete(true)                // default; set false on Community Edition
         .build();
 
 AerospikeStorage<String> storage = AerospikeStorage.<String>builder()
@@ -48,7 +49,7 @@ Config fields and their defaults are documented in [Defaults](../concepts/defaul
 | Shard configuration | `<magazine>_SHARDS` | `SHARDS`, `META_VERSION`, `CREATED_AT` |
 | Metadata (unified) | `<magazine>_SHARD_<n>_METADATA` | `LOAD_POINTER`, `FIRE_POINTER`, `LOAD_COUNTER`, `FIRE_COUNTER`, and `FIRE_HISTORY` when enabled |
 | Metadata (legacy) | `<magazine>_SHARD_<n>_POINTERS` and `..._COUNTERS` | pointers / counters split across two records |
-| Data | `<magazine>_SHARD_<n>_<pointer>` | `data` |
+| Data | `<magazine>_SHARD_<n>_<pointer>` | `data`, and `attrs` (map) when loaded with attributes |
 | Dedupe marker | `<magazine><payload>` in `<clientId>_deduper` | `t` (claim token) |
 
 Unsharded magazines (`shards <= 1`) omit the `SHARD_<n>` fragment entirely. That is why an
@@ -225,7 +226,15 @@ counters live in a separate record.
 - **Set names.** `LOCAL` scope prefixes data and metadata sets with `farmId`, so two farms sharing a
   namespace do not collide.
 - **TTLs.** Metadata TTL must exceed record TTL; enforced at construction. A magazine idle for
-  longer than `metaDataTtl` loses its metadata and reports `MAGAZINE_UNPREPARED`.
+  longer than `metaDataTtl` loses its metadata and reports `MAGAZINE_UNPREPARED`. Use
+  `BaseMagazineStorage.NEVER_EXPIRE` (`-1`) for metadata that must never expire (for example a
+  long-lived queue); the shard configuration record then never expires either. Data may use `-1`
+  only when metadata does too.
+- **Durable deletes.** On by default: every delete (single, batch, dedupe marker) writes a
+  tombstone. Required for strong-consistency namespaces. Community Edition rejects them
+  (`ENTERPRISE_ONLY`), so set `durableDelete(false)` there. Tombstones use storage until reclaimed.
+- **Attributes.** Stored in the `attrs` bin in the same write as `data`. Older Magazine versions
+  read only `data`, so mixed-version deploys are safe.
 - **Client tuning.** Magazine copies your client's default read, write and batch policies once at
   construction, then reuses them. Configure timeouts and retries on the `IAerospikeClient` you pass
   in.
