@@ -18,7 +18,7 @@ package com.phonepe.magazine.impl.aerospike;
 
 import java.util.function.Consumer;
 import java.util.List;
-import com.phonepe.magazine.impl.aerospike.common.AerospikeConstants;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetadataMode;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.MagazineScope;
@@ -109,9 +109,9 @@ class MagazineConfigurationTest extends AerospikeMagazineTestBase {
                 config -> config.getRetry().setRetryableResultCodes(null),
                 config -> config.getRetry().setBaseDelayMs(-1),
                 config -> config.getRetry().setMaxDelayMs(config.getRetry().getBaseDelayMs() - 1),
-                config -> config.setInFlightWriteWaitMs(AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS - 1),
-                config -> config.setActiveShardRefreshJitterPercent(-1),
-                config -> config.setActiveShardRefreshJitterPercent(101),
+                config -> config.getSettings().setInFlightWriteWaitMs(MagazineSettings.MIN_IN_FLIGHT_WRITE_WAIT_MS - 1),
+                config -> config.getSettings().setActiveShardRefreshJitterPercent(-1),
+                config -> config.getSettings().setActiveShardRefreshJitterPercent(101),
                 config -> config.setSettings(null));
         for (Consumer<AerospikeStorageConfig> mutation : invalid) {
             AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", "DATA_SET", "META_SET", 100, 200, 1);

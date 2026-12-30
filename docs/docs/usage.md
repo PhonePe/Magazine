@@ -167,9 +167,11 @@ AerospikeStorageConfig.builder()
         .metaSetName("my_meta")
         .namespace("test")
         .shards(8)
-        .fireHistoryEnabled(true)     // default false
-        .fireHistoryWindowSeconds(60) // resolution of every answer
-        .fireHistoryEntries(32)       // checkpoints retained per shard
+        .settings(MagazineSettings.builder()
+                .fireHistoryEnabled(true)     // default false
+                .fireHistoryWindowSeconds(60) // resolution of every answer
+                .fireHistoryEntries(32)       // checkpoints retained per shard
+                .build())
         .build();
 ```
 

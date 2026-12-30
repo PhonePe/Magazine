@@ -165,7 +165,7 @@ class MagazineFireTest extends AerospikeMagazineTestBase {
         // "queue is empty".
         AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", "HOLE_BUDGET_DATA",
                 "HOLE_BUDGET_META", 30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
-        config.setMaxFireHoleSkips(3);
+        config.getSettings().setMaxFireHoleSkips(3);
         Magazine<String> magazine = Magazine.<String>builder()
                 .magazineIdentifier("HOLE_BUDGET_MAGAZINE")
                 .baseMagazineStorage(buildStorage(config, String.class, false,
@@ -297,7 +297,7 @@ class MagazineFireTest extends AerospikeMagazineTestBase {
     private Magazine<String> unshardedMagazine(final String id, final String dataSet, final long inFlightWriteWaitMs) {
         AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", dataSet, id + "_META",
                 30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
-        config.setInFlightWriteWaitMs(inFlightWriteWaitMs);
+        config.getSettings().setInFlightWriteWaitMs(inFlightWriteWaitMs);
         return Magazine.<String>builder()
                 .magazineIdentifier(id)
                 .baseMagazineStorage(buildStorage(config, String.class, false,

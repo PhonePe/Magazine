@@ -125,9 +125,35 @@ classpath. Declare it directly if you depended on it transitively.
 - **`Magazine.deleteAll(Collection<MagazineData<T>>)`** — retire a whole batch in one round trip.
   Optional for callers; **mandatory for anyone implementing `BaseMagazineStorage`**, see section 4.
 
-## Upgrading to 2.1
+## Upgrading to 2.2
 
-### 2.1.1
+### 2.2.0
+
+Everything below is new since 2.1.0.
+
+#### Behaviour settings moved to `MagazineSettings`
+
+**Breaking: behaviour settings moved from `AerospikeStorageConfig` to `MagazineSettings`**
+(`AerospikeStorageConfig.settings`). Storage settings (namespace, set names, TTLs, shards,
+`durableDelete`, `retry`) stay where they are. Defaults are unchanged.
+
+| Before (`AerospikeStorageConfig`) | After (`AerospikeStorageConfig.settings`) |
+|---|---|
+| `.activeShardRefreshSeconds(n)` | `.settings(MagazineSettings.builder().activeShardRefreshSeconds(n)...)` |
+| `.activeShardRefreshJitterPercent(n)` | `MagazineSettings.activeShardRefreshJitterPercent` |
+| `.maxFireHoleSkips(n)` | `MagazineSettings.maxFireHoleSkips` |
+| `.inFlightWriteWaitMs(n)` | `MagazineSettings.inFlightWriteWaitMs` |
+| `.metricsEnabled(b)` | `MagazineSettings.metricsEnabled` |
+| `.fireHistoryEnabled(b)` / `.fireHistoryWindowSeconds(n)` / `.fireHistoryEntries(n)` | `MagazineSettings.fireHistoryEnabled` / `fireHistoryWindowSeconds` / `fireHistoryEntries` |
+| `config.fireHistoryWindowMillis()` | `config.getSettings().fireHistoryWindowMillis()` |
+
+`metadataMode` remains creation-time (persisted with a new magazine); the other settings apply at
+runtime. `MagazineContext.getSettings()` now carries this storage's runtime settings with the
+magazine's persisted `metadataMode`. The matching defaults moved from `AerospikeConstants` to
+`MagazineSettings` (e.g. `AerospikeConstants.DEFAULT_REFRESH` is now
+`MagazineSettings.DEFAULT_ACTIVE_SHARD_REFRESH_SECONDS`).
+
+#### Durable deletes, attributes, never-expiring TTLs
 
 **Behaviour change: durable deletes are on by default.** `AerospikeStorageConfig.durableDelete`
 defaults to `true`. **Community Edition users must set `durableDelete(false)`**: CE rejects durable
@@ -147,6 +173,8 @@ New, opt-in:
 - **Never-expiring TTLs:** `metaDataTtl = -1`, and `recordTtl = -1` together with it
   (`BaseMagazineStorage.NEVER_EXPIRE`).
 - Batch delete failures now carry the Aerospike result code as the cause.
+
+## Upgrading to 2.1
 
 ### 2.1.0
 

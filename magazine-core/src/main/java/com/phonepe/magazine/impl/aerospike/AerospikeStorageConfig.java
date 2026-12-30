@@ -54,70 +54,12 @@ public class AerospikeStorageConfig {
     private boolean allowShardIncrease = false;
     @Builder.Default
     private int metaDataTtl = 2 * 30 * 24 * 60 * 60; // 2 months
-    /**
-     * Seconds between refreshes of the cached active-shard set, and the primary lever on
-     * steady-state read load: roughly {@code shards / activeShardRefreshSeconds} key reads per
-     * second per magazine under consumption, nothing while idle. Raising it only widens the window
-     * for firing at a drained shard, which is harmless - the claim reports it drained.
-     */
-    @Builder.Default
-    private int activeShardRefreshSeconds = AerospikeConstants.DEFAULT_REFRESH;
-    /** Each refresh is spread uniformly over refresh ± this percent. 0..100. */
-    @Builder.Default
-    private int activeShardRefreshJitterPercent = AerospikeConstants.DEFAULT_REFRESH_JITTER_PERCENT;
-    /**
-     * How many consecutive pointer holes fire() skips before giving up. A hole is a slot whose
-     * pointer was allocated but whose data write failed. Exhausting it yields
-     * {@code RETRIES_EXHAUSTED} - "gave up", not "queue empty". There is no companion contention
-     * budget: the claim is a guarded atomic increment and can never be lost.
-     */
-    @Builder.Default
-    private int maxFireHoleSkips = AerospikeConstants.MAX_FIRE_HOLE_SKIPS;
-    /**
-     * How long fire() waits for a claimed slot that has neither data nor a hole marker, i.e. whose
-     * load may still be writing. Should exceed the longest a load's data write can take (client
-     * timeout x retry attempts); only a loader that died mid-load costs the full wait. At least 10 ms.
-     */
-    @Builder.Default
-    private long inFlightWriteWaitMs = AerospikeConstants.IN_FLIGHT_WRITE_WAIT_MS;
-    /**
-     * Whether to record metrics. Meters go to the {@code meterRegistry} on the storage builder, or
-     * to Micrometer's global registry when none was given - so the common case needs no wiring.
-     * <p>
-     * Setting this false publishes to a private empty registry instead, which means the opt-out
-     * cannot be silently undone by another component attaching a registry globally.
-     */
-    @Builder.Default
-    private boolean metricsEnabled = true;
     /** Deletes leave tombstones. Enterprise Edition only: set false on Community Edition. */
     @Builder.Default
     private boolean durableDelete = true;
-    /**
-     * Whether to record delivery-time checkpoints, which is what {@code firePointerBefore} reads.
-     * Off by default: the checkpoint map rides the pointer record, and every claim rewrites that
-     * record, so a caller that never asks should not pay.
-     */
-    @Builder.Default
-    private boolean fireHistoryEnabled = false;
-    /**
-     * Seconds covered by one checkpoint, and so the resolution of every answer
-     * {@code firePointerBefore} can give. One entry per shard per window, whatever the throughput.
-     */
-    @Builder.Default
-    private int fireHistoryWindowSeconds = AerospikeConstants.DEFAULT_FIRE_HISTORY_WINDOW_SECONDS;
-    /**
-     * Checkpoints retained per shard. Eviction is by count rather than age, so an intermittently
-     * used magazine reaches further back than {@code window x entries} instead of having its
-     * history wiped by the first write after an idle period.
-     */
-    @Builder.Default
-    private int fireHistoryEntries = AerospikeConstants.DEFAULT_FIRE_HISTORY_ENTRIES;
+    /** How the magazine behaves: metadata mode, shard refresh, fire history, hole skips, metrics. */
     @Builder.Default
     private MagazineSettings settings = new MagazineSettings();
     @Builder.Default
     private AerospikeRetryConfig retry = new AerospikeRetryConfig();
-
-    public long fireHistoryWindowMillis() {
-        return fireHistoryWindowSeconds * 1_000L;
-    }
 }
