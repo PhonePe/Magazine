@@ -12,10 +12,18 @@
 | `durableDelete` | `true` | Deletes leave tombstones (survive cold restarts, replicate over XDR). **Enterprise Edition only: set `false` on Community Edition**, which rejects durable deletes. |
 | `shards` | `8` | Creation default only — see below. |
 | `allowShardIncrease` | `false` | Must be set to widen an existing magazine. |
+| `settings` | `MagazineSettings` defaults | See below. |
+
+### `settings` (`MagazineSettings`)
+
+How the magazine behaves. `metadataMode` is creation-time (persisted with a new magazine, ignored for an existing one); everything else applies at runtime.
+
+| Field | Default | Notes |
+|---|---|---|
+| `metadataMode` | `POINTERS_AND_COUNTERS` | `POINTERS_ONLY` skips counters. Creation-time only, persisted with the magazine (map bin `SETTINGS` on its shard configuration). In `POINTERS_ONLY`, load/fire counters are neither written nor stored; `getMetaData` reports counters equal to the pointers. An existing magazine keeps its mode. |
 | `activeShardRefreshSeconds` | `8` | Primary lever on steady-state read load. |
 | `activeShardRefreshJitterPercent` | `50` | Each refresh lands uniformly within refresh ± this percent, so instances don't refresh in step. 0..100. |
 | `maxFireHoleSkips` | `512` | Bounds `fire()`; exhausting it raises `RETRIES_EXHAUSTED`. |
-| `settings.metadataMode` | `POINTERS_AND_COUNTERS` | `POINTERS_ONLY` skips counters. Creation-time only, persisted with the magazine (map bin `SETTINGS` on its shard configuration). In `POINTERS_ONLY`, load/fire counters are neither written nor stored; `getMetaData` reports counters equal to the pointers. An existing magazine keeps its mode. |
 | `inFlightWriteWaitMs` | `1000` | How long `fire()` waits on a claimed slot with neither data nor a hole marker (its load may still be writing). Set above the longest a load's data write can take. Minimum `10`. |
 | `metricsEnabled` | `true` | Publishes to Micrometer's global registry unless a `meterRegistry` is set on the builder. |
 | `fireHistoryEnabled` | `false` | Records delivery-time checkpoints, which `firePointerBefore` reads. Off by default: the checkpoint map rides the pointer record. |

@@ -153,7 +153,7 @@ abstract class AerospikeMagazineTestBase {
                 .shards(shards)
                 // Tests delete data records to make holes, which look like a loader that died
                 // mid-load; keep the wait for those short.
-                .inFlightWriteWaitMs(20)
+                .settings(MagazineSettings.builder().inFlightWriteWaitMs(20).build())
                 .build();
     }
 

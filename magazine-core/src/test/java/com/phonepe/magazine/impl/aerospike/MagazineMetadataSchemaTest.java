@@ -22,7 +22,6 @@ import com.aerospike.client.Record;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineScope;
-import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.entity.MetadataMode;
 import com.phonepe.magazine.exception.ErrorCode;
@@ -217,7 +216,7 @@ class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
         buildMagazineStorage(String.class, false).initialize("MODE_IS_PERSISTED_MAGAZINE");
         AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", "DATA_SET", "META_SET",
                 30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 16);
-        config.setSettings(MagazineSettings.builder().metadataMode(MetadataMode.POINTERS_ONLY).build());
+        config.getSettings().setMetadataMode(MetadataMode.POINTERS_ONLY);
         MagazineContext reopened = buildStorage(config, String.class, false, "FARM_ID", "CLIENT_ID",
                 MagazineScope.LOCAL, aerospikeClient).initialize("MODE_IS_PERSISTED_MAGAZINE");
         assertTrue(reopened.usesCounters());
@@ -227,7 +226,7 @@ class MagazineMetadataSchemaTest extends AerospikeMagazineTestBase {
             final SimpleMeterRegistry registry) {
         AerospikeStorageConfig config = buildStorageConfig("NAMESPACE", dataSet, metaSet,
                 30 * 24 * 60 * 60, 2 * 30 * 24 * 60 * 60, 1);
-        config.setSettings(MagazineSettings.builder().metadataMode(MetadataMode.POINTERS_ONLY).build());
+        config.getSettings().setMetadataMode(MetadataMode.POINTERS_ONLY);
         return buildStorage(config, String.class, false, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL,
                 aerospikeClient, registry);
     }

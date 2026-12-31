@@ -18,6 +18,7 @@ package com.phonepe.magazine.impl.aerospike;
 
 import com.aerospike.client.Key;
 import com.aerospike.client.Record;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.Magazine;
 import com.phonepe.magazine.entity.FireCheckpoint;
 import com.phonepe.magazine.entity.MagazineScope;
@@ -381,7 +382,7 @@ class MagazineFireHistoryTest extends AerospikeMagazineTestBase {
                 () -> storageWithHistory("BAD_ENTRIES_LOW_SET", true, 1, 1));
         assertMagazineError(ErrorCode.INVALID_CONFIGURATION,
                 () -> storageWithHistory("BAD_ENTRIES_HIGH_SET", true, 1,
-                        AerospikeConstants.MAX_FIRE_HISTORY_ENTRIES + 1));
+                        MagazineSettings.MAX_FIRE_HISTORY_ENTRIES + 1));
     }
 
     // --- helpers ---------------------------------------------------------------------------
@@ -437,10 +438,12 @@ class MagazineFireHistoryTest extends AerospikeMagazineTestBase {
                         .metaDataTtl(2 * 30 * 24 * 60 * 60)
                         .shards(shards)
                         // Refresh often, so the fire path exercises the recorder within a test's life.
-                        .activeShardRefreshSeconds(refreshSeconds)
-                        .fireHistoryEnabled(enabled)
-                        .fireHistoryWindowSeconds(windowSeconds)
-                        .fireHistoryEntries(entries)
+                        .settings(MagazineSettings.builder()
+                                .activeShardRefreshSeconds(refreshSeconds)
+                                .fireHistoryEnabled(enabled)
+                                .fireHistoryWindowSeconds(windowSeconds)
+                                .fireHistoryEntries(entries)
+                                .build())
                         .build();
     }
 

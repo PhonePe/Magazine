@@ -227,12 +227,13 @@ final class AerospikeMagazineInitializer {
         });
     }
 
-    private static MagazineSettings readSettings(final Record shardConfiguration) {
+    /** The persisted creation-time settings over this storage's runtime ones. */
+    private MagazineSettings readSettings(final Record shardConfiguration) {
         final Map<?, ?> stored = shardConfiguration.getMap(AerospikeConstants.SETTINGS_BIN);
         if (Objects.isNull(stored)) {
-            return new MagazineSettings();
+            return settings.toBuilder().metadataMode(MagazineSettings.builder().build().getMetadataMode()).build();
         }
-        return MagazineSettings.builder()
+        return settings.toBuilder()
                 .metadataMode(MetadataMode.fromCode(
                         ((Number) stored.get(AerospikeConstants.METADATA_MODE_SETTING)).intValue()))
                 .build();

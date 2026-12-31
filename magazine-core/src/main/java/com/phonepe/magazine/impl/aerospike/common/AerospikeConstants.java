@@ -96,26 +96,9 @@ public final class AerospikeConstants {
     public static final Set<Integer> RETRYABLE_RESULT_CODES = Set.of(ResultCode.TIMEOUT, ResultCode.KEY_BUSY,
             ResultCode.DEVICE_OVERLOAD, ResultCode.PARTITION_UNAVAILABLE, ResultCode.SERVER_NOT_AVAILABLE,
             ResultCode.NO_MORE_CONNECTIONS);
-    /**
-     * Bounds consecutive pointer holes skipped by fire(); each skip IS forward progress.
-     * <p>
-     * There is deliberately no companion contention budget. The fire pointer is claimed by a
-     * single guarded atomic increment, so distinct callers always receive distinct pointers and
-     * a claim can never be lost to a competing consumer.
-     */
-    public static final int MAX_FIRE_HOLE_SKIPS = 512;
-    public static final long IN_FLIGHT_WRITE_WAIT_MS = 1_000;
-    public static final long MIN_IN_FLIGHT_WRITE_WAIT_MS = 10;
     public static final long IN_FLIGHT_WRITE_MAX_POLL_MS = 100;
 
     // --- active shard cache -----------------------------------------------------------------
-    /**
-     * Seconds between active-shard cache refreshes. Each refresh is a batch read fanning out to
-     * every shard of the magazine, so the steady-state discovery cost is
-     * {@code magazines x shards / refresh} key reads per second.
-     */
-    public static final int DEFAULT_REFRESH = 8;
-    public static final int DEFAULT_REFRESH_JITTER_PERCENT = 50;
     public static final int DEFAULT_MAX_ELEMENTS = 1024;
 
     /**
@@ -130,9 +113,4 @@ public final class AerospikeConstants {
 
     public static final int SHARD_CONFIGURATION_TTL_SECONDS = 5 * 365 * 24 * 60 * 60;
 
-    // --- fire history -----------------------------------------------------------------------
-    public static final int DEFAULT_FIRE_HISTORY_WINDOW_SECONDS = 300;
-    /** Small on purpose: the map rides the pointer record, and every claim rewrites that record. */
-    public static final int DEFAULT_FIRE_HISTORY_ENTRIES = 32;
-    public static final int MAX_FIRE_HISTORY_ENTRIES = 128;
 }

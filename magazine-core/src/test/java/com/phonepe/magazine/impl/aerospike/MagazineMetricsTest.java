@@ -16,6 +16,7 @@
 
 package com.phonepe.magazine.impl.aerospike;
 
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
@@ -124,7 +125,7 @@ class MagazineMetricsTest extends AerospikeMagazineTestBase {
                 AerospikeStorageConfig.builder()
                         .namespace("NAMESPACE").dataSetName("DATA_SET").metaSetName("META_SET")
                         .recordTtl(30 * 24 * 60 * 60).metaDataTtl(2 * 30 * 24 * 60 * 60)
-                        .shards(1).metricsEnabled(false).build(),
+                        .shards(1).settings(MagazineSettings.builder().metricsEnabled(false).build()).build(),
                 String.class, false, "FARM_ID", "CLIENT_ID", MagazineScope.LOCAL,
                 aerospikeClient, registry);
         MagazineContext context = storage.initialize("METRICS_DISABLED_MAGAZINE");

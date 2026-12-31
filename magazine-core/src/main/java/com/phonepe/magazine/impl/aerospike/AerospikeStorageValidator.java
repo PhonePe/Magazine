@@ -40,24 +40,10 @@ final class AerospikeStorageValidator {
         if (storageConfig.getShards() < 1) {
             throw MagazineExceptions.invalidShards("Shard count must be at least 1.");
         }
-        if (storageConfig.getMaxFireHoleSkips() < 1) {
-            throw MagazineExceptions.invalidConfiguration("Max fire hole skips must be at least 1.");
-        }
-        if (storageConfig.getInFlightWriteWaitMs() < AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS) {
-            throw MagazineExceptions.invalidConfiguration(String.format(
-                    "In-flight write wait must be at least %d ms.", AerospikeConstants.MIN_IN_FLIGHT_WRITE_WAIT_MS));
-        }
-        if (storageConfig.getActiveShardRefreshJitterPercent() < 0
-                || storageConfig.getActiveShardRefreshJitterPercent() > 100) {
-            throw MagazineExceptions.invalidConfiguration("Active shard refresh jitter must be 0 to 100 percent.");
-        }
-        if (storageConfig.getActiveShardRefreshSeconds() < 1) {
-            throw MagazineExceptions.invalidConfiguration(
-                    "Active shard refresh seconds must be at least 1.");
-        }
         if (Objects.isNull(storageConfig.getSettings())) {
             throw MagazineExceptions.invalidConfiguration("Magazine settings are required.");
         }
+        storageConfig.getSettings().validate();
         final AerospikeRetryConfig retry = storageConfig.getRetry();
         if (Objects.isNull(retry) || retry.getMaxAttempts() < 1) {
             throw MagazineExceptions.invalidConfiguration("Retry max attempts must be at least 1.");
@@ -69,28 +55,7 @@ final class AerospikeStorageValidator {
             throw MagazineExceptions.invalidConfiguration(
                     "Retry delays must satisfy 0 <= base delay <= max delay.");
         }
-        validateFireHistory(storageConfig);
         return storageConfig;
-    }
-
-    /**
-     * The checkpoint map rides the pointer record, which every claim rewrites, so both bounds exist
-     * to keep that record small.
-     */
-    private static void validateFireHistory(final AerospikeStorageConfig storageConfig) {
-        if (!storageConfig.isFireHistoryEnabled()) {
-            return;
-        }
-        if (storageConfig.getFireHistoryWindowSeconds() < 1) {
-            throw MagazineExceptions.invalidConfiguration(
-                    "Fire history window seconds must be at least 1.");
-        }
-        if (storageConfig.getFireHistoryEntries() < 2
-                || storageConfig.getFireHistoryEntries() > AerospikeConstants.MAX_FIRE_HISTORY_ENTRIES) {
-            throw MagazineExceptions.invalidConfiguration(String.format(
-                    "Fire history entries must be between 2 and %d.",
-                    AerospikeConstants.MAX_FIRE_HISTORY_ENTRIES));
-        }
     }
 
     static void validateStorage(final IAerospikeClient aerospikeClient,

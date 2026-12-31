@@ -23,6 +23,7 @@ import com.phonepe.magazine.entity.MagazineAttributes;
 import com.phonepe.magazine.entity.MagazineContext;
 import com.phonepe.magazine.entity.MagazineData;
 import com.phonepe.magazine.entity.MagazineScope;
+import com.phonepe.magazine.entity.MagazineSettings;
 import com.phonepe.magazine.entity.MetaData;
 import com.phonepe.magazine.entity.StorageType;
 import com.phonepe.magazine.exception.ErrorCode;
@@ -100,29 +101,30 @@ public class AerospikeStorage<T> extends BaseMagazineStorage<T> {
         AerospikeStorageValidator.validateStorage(aerospikeClient, clazz, enableDeDupe);
 
         this.clazz = clazz;
-        this.maxFireHoleSkips = storageConfig.getMaxFireHoleSkips();
-        this.inFlightWriteWaitMillis = storageConfig.getInFlightWriteWaitMs();
+        final MagazineSettings settings = storageConfig.getSettings();
+        this.maxFireHoleSkips = settings.getMaxFireHoleSkips();
+        this.inFlightWriteWaitMillis = settings.getInFlightWriteWaitMs();
         this.namespace = storageConfig.getNamespace();
         this.dataSetName = AerospikeNaming.resolveSetName(storageConfig.getDataSetName(), farmId, scope);
         this.metaSetName = AerospikeNaming.resolveSetName(storageConfig.getMetaSetName(), farmId, scope);
-        this.metrics = resolveMetrics(storageConfig.isMetricsEnabled(), meterRegistry);
+        this.metrics = resolveMetrics(settings.isMetricsEnabled(), meterRegistry);
 
         final AerospikeRetryer retryerFactory = new AerospikeRetryer(storageConfig.getRetry().getMaxAttempts(),
                 storageConfig.getRetry().getBaseDelayMs(), storageConfig.getRetry().getMaxDelayMs(),
                 storageConfig.getRetry().getRetryableResultCodes());
         this.initializer = new AerospikeMagazineInitializer(aerospikeClient, retryerFactory,
                 namespace, metaSetName, storageConfig.getShards(), storageConfig.isAllowShardIncrease(),
-                storageConfig.getSettings(),
+                settings,
                 getMetaDataTtl() == NEVER_EXPIRE
                         ? NEVER_EXPIRE : AerospikeConstants.SHARD_CONFIGURATION_TTL_SECONDS);
         this.metadataStore = new MagazineMetadataStore(aerospikeClient, retryerFactory, metrics,
                 namespace, metaSetName, getMetaDataTtl(),
-                new FireHistoryStore.FireHistoryConfig(storageConfig.isFireHistoryEnabled(),
-                        storageConfig.fireHistoryWindowMillis(), storageConfig.getFireHistoryEntries()));
+                new FireHistoryStore.FireHistoryConfig(settings.isFireHistoryEnabled(),
+                        settings.fireHistoryWindowMillis(), settings.getFireHistoryEntries()));
         this.dataStore = new MagazineDataStore<>(aerospikeClient, retryerFactory, metrics,
                 namespace, dataSetName, getRecordTtl(), storageConfig.isDurableDelete(), clazz);
         this.activeShards = new ActiveShardSelector(this::loadActiveShards,
-                storageConfig.getActiveShardRefreshSeconds(), storageConfig.getActiveShardRefreshJitterPercent());
+                settings.getActiveShardRefreshSeconds(), settings.getActiveShardRefreshJitterPercent());
 
         this.deDupeGuard = enableDeDupe
                 ? DeDupeGuard.aerospike(aerospikeClient, retryerFactory, metrics, namespace,
